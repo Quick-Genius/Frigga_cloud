@@ -13,6 +13,7 @@ export function formatDateKey(date = new Date()) {
 }
 
 async function acquireJobRunLock(dateKey, now) {
+  await JobRun.init();
   try {
     const jobRun = await JobRun.create({
       dateKey,
