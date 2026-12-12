@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { getEnv } from './config/env.js';
 import authRoutes from './routes/auth.js';
+import itemRoutes from './routes/items.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 
 export function createApp() {
@@ -36,6 +37,7 @@ export function createApp() {
   });
 
   app.use('/auth', authRoutes);
+  app.use('/items', itemRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

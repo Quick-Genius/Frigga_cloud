@@ -10,7 +10,12 @@ export function validate(schema, source = 'body') {
       }));
       throw new AppError(400, 'VALIDATION_ERROR', 'Validation failed', details);
     }
-    req[source] = result.data;
+
+    if (source === 'query') {
+      req.validatedQuery = result.data;
+    } else {
+      req[source] = result.data;
+    }
     next();
   };
 }
