@@ -14,6 +14,7 @@
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
     "start": "npm --workspace=server start",
+    "seed": "node seed.js",
     "build": "npm --workspace=client run build",
     "lint": "eslint .",
     "format": "prettier --write .",
