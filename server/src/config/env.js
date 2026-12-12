@@ -1,0 +1,33 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootEnvPath = path.resolve(__dirname, '../../../.env');
+const serverEnvPath = path.resolve(__dirname, '../../.env');
+
+dotenv.config({ path: rootEnvPath });
+dotenv.config({ path: serverEnvPath, override: false });
+
+const REQUIRED_IN_RUNTIME = ['MONGO_URI', 'JWT_SECRET', 'JOB_SECRET'];
+
+export function validateEnv(overrides = process.env) {
+  const missing = REQUIRED_IN_RUNTIME.filter((key) => !overrides[key]?.trim());
+  if (missing.length > 0) {
+    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  }
+}
+
+export function getEnv() {
+  return {
+    nodeEnv: process.env.NODE_ENV || 'development',
+    port: Number(process.env.PORT) || 5000,
+    mongoUri: process.env.MONGO_URI || '',
+    jwtSecret: process.env.JWT_SECRET || '',
+    jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+    jobSecret: process.env.JOB_SECRET || '',
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    resendFrom: process.env.RESEND_FROM || 'ExpiryWatch <onboarding@resend.dev>',
+  };
+}
