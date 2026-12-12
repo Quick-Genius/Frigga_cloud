@@ -1,16 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { format } from 'date-fns';
-import { Plus } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  HelpCircle,
+  Layers,
+  Plus,
+  ShieldAlert,
+} from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
+import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import { formatDateShort, formatRelativeExpiry } from '../utils/dateFormat.js';
 
 const GROUP_SECTIONS = [
-  { key: 'overdue', title: 'Overdue / Expires Today' },
-  { key: 'thisWeek', title: 'Due Within 7 Days' },
-  { key: 'next30Days', title: 'Due Within 8–30 Days' },
-  { key: 'later', title: 'Due in 30+ Days' },
-  { key: 'unknown', title: 'Pending SSL Check (Unknown)' },
+  { key: 'overdue', title: 'Overdue / Expires Today', tone: 'timeframe-overdue' },
+  { key: 'thisWeek', title: 'Due Within 7 Days', tone: 'timeframe-week' },
+  { key: 'next30Days', title: 'Due Within 8–30 Days', tone: 'timeframe-month' },
+  { key: 'later', title: 'Due in 30+ Days', tone: 'timeframe-later' },
+  { key: 'unknown', title: 'Pending SSL Check (Unknown)', tone: 'timeframe-unknown' },
 ];
 
 export default function Dashboard() {
@@ -48,7 +59,8 @@ export default function Dashboard() {
     return (
       <div className="container">
         <div className="alert-error" role="alert">
-          {error}
+          <AlertCircle size={17} />
+          <span>{error}</span>
         </div>
       </div>
     );
@@ -58,69 +70,120 @@ export default function Dashboard() {
   const needsAttention = stats?.needsAttention || [];
   const upcomingGroups = stats?.upcomingGroups || {};
 
+  const kpiCards = [
+    {
+      label: 'Total Tracked',
+      value: counts.total ?? 0,
+      color: 'var(--ink)',
+      icon: Layers,
+    },
+    {
+      label: 'Expired',
+      value: counts.Expired ?? 0,
+      color: 'var(--danger)',
+      icon: ShieldAlert,
+    },
+    {
+      label: 'Critical',
+      value: counts.Critical ?? 0,
+      color: 'var(--critical)',
+      icon: AlertTriangle,
+    },
+    {
+      label: 'Expiring soon',
+      value: counts['Expiring soon'] ?? 0,
+      color: 'var(--warning)',
+      icon: Clock,
+    },
+    {
+      label: 'OK',
+      value: counts.OK ?? 0,
+      color: 'var(--success)',
+      icon: CheckCircle2,
+    },
+    {
+      label: 'Unknown',
+      value: counts.Unknown ?? 0,
+      color: 'var(--unknown)',
+      icon: HelpCircle,
+    },
+  ];
+
   return (
     <div className="container">
       <div className="page-header">
         <div>
+          <span className="eyebrow">Portfolio Overview</span>
           <h1>Expiry Dashboard</h1>
-          <p className="muted" style={{ margin: '0.25rem 0 0' }}>
-            Overview of item health, items needing attention, and upcoming renewal windows.
+          <p className="page-subtitle">
+            Overview of asset health, priority renewals, and upcoming expiration windows.
           </p>
         </div>
-        <Link to="/items/new" className="btn btn-primary">
-          <Plus size={16} />
-          Add Item
-        </Link>
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <Link to="/items" className="btn btn-secondary">
+            View All Items
+          </Link>
+          <Link to="/items/new" className="btn btn-primary">
+            <Plus size={16} />
+            Add Item
+          </Link>
+        </div>
       </div>
 
       <section className="stats-grid" aria-label="Status counts">
-        <div className="stat-card">
-          <div className="muted">Total Tracked</div>
-          <div className="stat-value">{counts.total ?? 0}</div>
-        </div>
-        <div className="stat-card">
-          <div className="muted">Expired</div>
-          <div className="stat-value" style={{ color: '#dc2626' }}>
-            {counts.Expired ?? 0}
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="muted">Critical</div>
-          <div className="stat-value" style={{ color: '#c2410c' }}>
-            {counts.Critical ?? 0}
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="muted">Expiring soon</div>
-          <div className="stat-value" style={{ color: '#b45309' }}>
-            {counts['Expiring soon'] ?? 0}
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="muted">OK</div>
-          <div className="stat-value" style={{ color: '#15803d' }}>
-            {counts.OK ?? 0}
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="muted">Unknown</div>
-          <div className="stat-value" style={{ color: '#475569' }}>
-            {counts.Unknown ?? 0}
-          </div>
-        </div>
+        {kpiCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div key={card.label} className="stat-card">
+              <div className="stat-label">
+                <span>{card.label}</span>
+                <Icon size={15} style={{ color: card.color, opacity: 0.85 }} />
+              </div>
+              <div className="stat-value" style={{ color: card.color }}>
+                {card.value}
+              </div>
+            </div>
+          );
+        })}
       </section>
 
       <div className="two-col">
         <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>Needs Attention</h2>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '1rem',
+            }}
+          >
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Needs Attention</h2>
+              <p className="muted" style={{ margin: '0.15rem 0 0', fontSize: '0.84rem' }}>
+                Assets currently expired, critical, expiring soon, or awaiting check.
+              </p>
+            </div>
+            <Link to="/items" style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+              All items <ArrowRight size={13} style={{ verticalAlign: 'middle' }} />
+            </Link>
+          </div>
+
           {needsAttention.length === 0 ? (
-            <p className="muted">All tracked items are currently healthy.</p>
+            <div className="empty-state" style={{ padding: '2rem 1rem' }}>
+              <div className="empty-state-icon" style={{ color: 'var(--success)' }}>
+                <CheckCircle2 size={24} />
+              </div>
+              <div style={{ fontWeight: 600 }}>Everything looks healthy</div>
+              <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.88rem' }}>
+                All tracked items are currently within safe expiration thresholds.
+              </p>
+            </div>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Item</th>
+                    <th>Asset</th>
                     <th>Status</th>
                     <th>Expires</th>
                   </tr>
@@ -129,17 +192,28 @@ export default function Dashboard() {
                   {needsAttention.map((item) => (
                     <tr key={item._id}>
                       <td>
-                        <Link to={`/items/${item._id}`} style={{ fontWeight: 600 }}>
-                          {item.name}
-                        </Link>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                          <AssetTypeIcon type={item.type} />
+                          <div>
+                            <Link to={`/items/${item._id}`} style={{ fontWeight: 600 }}>
+                              {item.name}
+                            </Link>
+                            <div className="muted" style={{ fontSize: '0.78rem' }}>
+                              {item.hostname ? `${item.hostname}:${item.port || 443}` : item.type}
+                            </div>
+                          </div>
+                        </div>
                       </td>
                       <td>
                         <StatusBadge status={item.status} />
                       </td>
-                      <td>
-                        {item.expiresAt
-                          ? format(new Date(item.expiresAt), 'yyyy-MM-dd')
-                          : 'Pending'}
+                      <td className="tabular">
+                        <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
+                          {formatDateShort(item.expiresAt)}
+                        </div>
+                        <div className="muted" style={{ fontSize: '0.76rem' }}>
+                          {formatRelativeExpiry(item.expiresAt)}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -150,38 +224,45 @@ export default function Dashboard() {
         </section>
 
         <section className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>Grouped by Timeframe</h2>
-          <div style={{ display: 'grid', gap: '0.85rem' }}>
+          <div style={{ marginBottom: '1rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Grouped by Timeframe</h2>
+            <p className="muted" style={{ margin: '0.15rem 0 0', fontSize: '0.84rem' }}>
+              Renewal horizon organized by urgency window.
+            </p>
+          </div>
+
+          <div style={{ display: 'grid', gap: '0.8rem' }}>
             {GROUP_SECTIONS.map((section) => {
               const groupItems = upcomingGroups[section.key] || [];
               return (
-                <div
-                  key={section.key}
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: '0.75rem',
-                  }}
-                >
+                <div key={section.key} className={`timeframe-card ${section.tone}`}>
                   <div
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
+                      alignItems: 'center',
                       fontWeight: 600,
-                      marginBottom: groupItems.length ? '0.45rem' : 0,
+                      fontSize: '0.9rem',
                     }}
                   >
                     <span>{section.title}</span>
-                    <span className="muted">{groupItems.length}</span>
+                    <span className="role-tag tabular">{groupItems.length}</span>
                   </div>
                   {groupItems.length > 0 && (
-                    <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.9rem' }}>
+                    <ul className="timeframe-list">
                       {groupItems.map((item) => (
-                        <li key={item._id}>
-                          <Link to={`/items/${item._id}`}>{item.name}</Link> ({item.type}) —{' '}
-                          {item.expiresAt
-                            ? format(new Date(item.expiresAt), 'yyyy-MM-dd')
-                            : 'Pending check'}
+                        <li key={item._id} className="timeframe-item">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <Link to={`/items/${item._id}`} style={{ fontWeight: 600 }}>
+                              {item.name}
+                            </Link>
+                            <span className="muted" style={{ fontSize: '0.78rem' }}>
+                              ({item.type})
+                            </span>
+                          </div>
+                          <span className="muted tabular" style={{ fontSize: '0.82rem' }}>
+                            {formatDateShort(item.expiresAt)}
+                          </span>
                         </li>
                       ))}
                     </ul>

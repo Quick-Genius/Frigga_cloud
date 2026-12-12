@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { format } from 'date-fns';
-import { RefreshCw, Edit, Trash2, ExternalLink } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Edit,
+  ExternalLink,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
+import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import { formatRelativeExpiry } from '../utils/dateFormat.js';
 
 export default function ItemDetail() {
   const { id } = useParams();
@@ -76,9 +86,11 @@ export default function ItemDetail() {
     return (
       <div className="container">
         <div className="alert-error" role="alert">
-          {error || 'Item not found'}
+          <AlertCircle size={17} />
+          <span>{error || 'Item not found'}</span>
         </div>
         <Link to="/items" className="btn btn-secondary">
+          <ArrowLeft size={15} />
           Back to Items
         </Link>
       </div>
@@ -87,18 +99,32 @@ export default function ItemDetail() {
 
   return (
     <div className="container">
+      <div style={{ marginBottom: '0.85rem' }}>
+        <Link to="/items" className="btn btn-ghost btn-sm" style={{ paddingLeft: 0 }}>
+          <ArrowLeft size={15} />
+          Back to Items
+        </Link>
+      </div>
+
       <div className="page-header">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h1>{item.name}</h1>
-            <StatusBadge status={item.status} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+          <AssetTypeIcon type={item.type} />
+          <div>
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}
+            >
+              <h1>{item.name}</h1>
+              <StatusBadge status={item.status} />
+            </div>
+            <p className="page-subtitle">
+              Type: <span style={{ textTransform: 'uppercase' }}>{item.type}</span> · Criticality:{' '}
+              <span style={{ textTransform: 'capitalize' }}>{item.criticality}</span> · Source:{' '}
+              {item.source}
+            </p>
           </div>
-          <p className="muted" style={{ margin: '0.25rem 0 0' }}>
-            Type: {item.type} · Criticality: {item.criticality} · Source: {item.source}
-          </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
           {item.type === 'ssl' && (
             <button
               type="button"
@@ -106,7 +132,7 @@ export default function ItemDetail() {
               onClick={handleCheckNow}
               disabled={checking}
             >
-              <RefreshCw size={15} />
+              <RefreshCw size={15} className={checking ? 'spin' : ''} />
               {checking ? 'Checking...' : 'Check now'}
             </button>
           )}
@@ -123,71 +149,88 @@ export default function ItemDetail() {
 
       {checkMessage && (
         <div className="alert-success" role="status">
-          {checkMessage}
+          <CheckCircle2 size={17} />
+          <span>{checkMessage}</span>
         </div>
       )}
 
       {error && (
         <div className="alert-error" role="alert">
-          {error}
+          <AlertCircle size={17} />
+          <span>{error}</span>
         </div>
       )}
 
       <div className="two-col" style={{ marginBottom: '1.25rem' }}>
-        <div className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Configuration & Status</h2>
-          <dl
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '140px 1fr',
-              gap: '0.5rem 1rem',
-              margin: 0,
-            }}
-          >
-            <dt className="muted">Expires At</dt>
-            <dd style={{ margin: 0 }}>
-              {item.expiresAt
-                ? format(new Date(item.expiresAt), 'yyyy-MM-dd HH:mm')
-                : 'Unknown (pending check)'}
-            </dd>
+        <section className="card">
+          <h2 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1.1rem' }}>
+            Configuration & Diagnostics
+          </h2>
+          <div className="meta-grid">
+            <div className="meta-tile">
+              <div className="meta-tile-label">Expires At</div>
+              <div className="meta-tile-value tabular">
+                {item.expiresAt
+                  ? format(new Date(item.expiresAt), 'yyyy-MM-dd HH:mm')
+                  : 'Unknown (pending check)'}
+              </div>
+              <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>
+                {formatRelativeExpiry(item.expiresAt)}
+              </div>
+            </div>
 
             {item.type === 'ssl' && (
               <>
-                <dt className="muted">Host / Port</dt>
-                <dd style={{ margin: 0 }}>
-                  {item.hostname}:{item.port || 443}
-                </dd>
-                <dt className="muted">Last Checked</dt>
-                <dd style={{ margin: 0 }}>
-                  {item.lastCheckedAt
-                    ? format(new Date(item.lastCheckedAt), 'yyyy-MM-dd HH:mm')
-                    : 'Never'}
-                </dd>
-                <dt className="muted">Last Check Error</dt>
-                <dd style={{ margin: 0, color: item.lastCheckError ? '#dc2626' : 'inherit' }}>
-                  {item.lastCheckError || 'None'}
-                </dd>
+                <div className="meta-tile">
+                  <div className="meta-tile-label">Host / Port</div>
+                  <div className="meta-tile-value mono">
+                    {item.hostname}:{item.port || 443}
+                  </div>
+                </div>
+                <div className="meta-tile">
+                  <div className="meta-tile-label">Last Checked</div>
+                  <div className="meta-tile-value tabular">
+                    {item.lastCheckedAt
+                      ? format(new Date(item.lastCheckedAt), 'yyyy-MM-dd HH:mm')
+                      : 'Never'}
+                  </div>
+                </div>
+                <div className="meta-tile">
+                  <div className="meta-tile-label">Last Check Error</div>
+                  <div
+                    className="meta-tile-value"
+                    style={{ color: item.lastCheckError ? 'var(--danger)' : 'var(--success)' }}
+                  >
+                    {item.lastCheckError || 'None'}
+                  </div>
+                </div>
               </>
             )}
 
-            <dt className="muted">Renewal URL</dt>
-            <dd style={{ margin: 0 }}>
-              {item.renewalUrl ? (
-                <a href={item.renewalUrl} target="_blank" rel="noreferrer">
-                  Open renewal link <ExternalLink size={12} />
-                </a>
-              ) : (
-                '—'
-              )}
-            </dd>
+            <div className="meta-tile">
+              <div className="meta-tile-label">Renewal URL</div>
+              <div className="meta-tile-value">
+                {item.renewalUrl ? (
+                  <a href={item.renewalUrl} target="_blank" rel="noreferrer">
+                    Open link <ExternalLink size={12} />
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </div>
+            </div>
+          </div>
 
-            <dt className="muted">Notes</dt>
-            <dd style={{ margin: 0 }}>{item.notes || '—'}</dd>
-          </dl>
-        </div>
+          <div className="meta-tile" style={{ marginTop: '0.85rem' }}>
+            <div className="meta-tile-label">Notes</div>
+            <div className="meta-tile-value" style={{ fontWeight: 400 }}>
+              {item.notes || 'No notes recorded.'}
+            </div>
+          </div>
+        </section>
 
-        <div className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Event History</h2>
+        <section className="card">
+          <h2 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1.1rem' }}>Event History</h2>
           {events.length === 0 ? (
             <p className="muted">No events recorded yet.</p>
           ) : (
@@ -203,23 +246,23 @@ export default function ItemDetail() {
                 <tbody>
                   {events.map((ev) => (
                     <tr key={ev._id}>
-                      <td style={{ fontWeight: 500 }}>{ev.eventType}</td>
                       <td>
-                        {ev.previousStatus || '—'} → {ev.newStatus || '—'}
+                        <span className="role-tag">{ev.eventType}</span>
                       </td>
-                      <td>{format(new Date(ev.createdAt), 'yyyy-MM-dd HH:mm')}</td>
+                      <td style={{ fontSize: '0.85rem' }}>
+                        {ev.previousStatus || '—'} → <strong>{ev.newStatus || '—'}</strong>
+                      </td>
+                      <td className="tabular muted" style={{ fontSize: '0.82rem' }}>
+                        {format(new Date(ev.createdAt), 'yyyy-MM-dd HH:mm')}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </section>
       </div>
-
-      <Link to="/items" className="btn btn-secondary">
-        Back to Items
-      </Link>
     </div>
   );
 }
