@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, Lock } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
 
 const INITIAL_FORM = {
@@ -123,16 +124,24 @@ export default function ItemForm() {
   return (
     <div className="container">
       <div className="page-header">
-        <h1>{isEdit ? 'Edit Item' : 'Add Tracked Item'}</h1>
+        <div>
+          <span className="eyebrow">{isEdit ? 'Update Asset' : 'New Asset'}</span>
+          <h1>{isEdit ? 'Edit Item' : 'Add Tracked Item'}</h1>
+          <p className="page-subtitle">
+            Configure renewal tracking, criticality thresholds, and automated TLS inspection.
+          </p>
+        </div>
         <Link to="/items" className="btn btn-secondary">
+          <ArrowLeft size={15} />
           Back to Items
         </Link>
       </div>
 
-      <div className="card" style={{ maxWidth: 680 }}>
+      <div className="card" style={{ maxWidth: 720 }}>
         {error && (
           <div className="alert-error" role="alert">
-            {error}
+            <AlertCircle size={17} />
+            <span>{error}</span>
           </div>
         )}
 
@@ -180,29 +189,37 @@ export default function ItemForm() {
           </div>
 
           {isSsl && (
-            <div className="form-row-2">
-              <div className="field">
-                <label htmlFor="item-hostname">Hostname</label>
-                <input
-                  id="item-hostname"
-                  type="text"
-                  value={form.hostname}
-                  onChange={(e) => updateField('hostname', e.target.value)}
-                  placeholder="api.example.com"
-                  required
-                />
+            <div className="ssl-panel">
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}
+              >
+                <Lock size={15} color="var(--accent)" />
+                <span>TLS Endpoint Target</span>
               </div>
+              <div className="form-row-2">
+                <div className="field">
+                  <label htmlFor="item-hostname">Hostname</label>
+                  <input
+                    id="item-hostname"
+                    type="text"
+                    value={form.hostname}
+                    onChange={(e) => updateField('hostname', e.target.value)}
+                    placeholder="api.example.com"
+                    required
+                  />
+                </div>
 
-              <div className="field">
-                <label htmlFor="item-port">TLS Port</label>
-                <select
-                  id="item-port"
-                  value={form.port}
-                  onChange={(e) => updateField('port', e.target.value)}
-                >
-                  <option value="443">443 (HTTPS)</option>
-                  <option value="8443">8443 (Alt HTTPS)</option>
-                </select>
+                <div className="field">
+                  <label htmlFor="item-port">TLS Port</label>
+                  <select
+                    id="item-port"
+                    value={form.port}
+                    onChange={(e) => updateField('port', e.target.value)}
+                  >
+                    <option value="443">443 (HTTPS)</option>
+                    <option value="8443">8443 (Alt HTTPS)</option>
+                  </select>
+                </div>
               </div>
             </div>
           )}
@@ -240,11 +257,11 @@ export default function ItemForm() {
               rows={3}
               value={form.notes}
               onChange={(e) => updateField('notes', e.target.value)}
-              placeholder="Renewal contact, billing account, or runbook link..."
+              placeholder="Renewal owner, billing account, or rotation instructions..."
             />
           </div>
 
-          <div style={{ display: 'flex', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', gap: '0.75rem', paddingTop: '0.25rem' }}>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Item'}
             </button>

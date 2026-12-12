@@ -60,6 +60,12 @@ export function AuthProvider({ children }) {
     [persistSession]
   );
 
+  const updateProfile = useCallback(async (updates) => {
+    const res = await api.patch('/auth/me', updates);
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -71,6 +77,7 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshUser,
+        updateProfile,
       }}
     >
       {children}

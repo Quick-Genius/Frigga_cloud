@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import ItemList from './pages/ItemList.jsx';
 import ItemForm from './pages/ItemForm.jsx';
 import ItemDetail from './pages/ItemDetail.jsx';
+import Settings from './pages/Settings.jsx';
 
 export default function App() {
   return (
@@ -54,6 +55,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <ItemForm />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <Settings />
               </ProtectedRoute>
             }
           />
