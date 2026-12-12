@@ -1,0 +1,36 @@
+{
+  "name": "expirywatch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ExpiryWatch — MERN expiry tracker for SSL certificates, domains, API keys, subscriptions, and licenses",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
+    "start": "npm --workspace=server start",
+    "build": "npm --workspace=client run build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm --workspace=server test && npm --workspace=client test",
+    "test:server": "npm --workspace=server test",
+    "test:client": "npm --workspace=client test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.21.0",
+    "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-prettier": "^5.2.3",
+    "eslint-plugin-react": "^7.37.4",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "globals": "^15.15.0",
+    "prettier": "^3.5.2"
+  }
+}
