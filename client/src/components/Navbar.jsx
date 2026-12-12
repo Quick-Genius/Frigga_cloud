@@ -16,7 +16,7 @@ export default function Navbar() {
   return (
     <header className="navbar">
       <div className="navbar-inner">
-        <NavLink to={isAuthenticated ? '/dashboard' : '/login'} className="brand">
+        <NavLink to={isAuthenticated ? '/dashboard' : '/'} className="brand">
           <span className="brand-mark">
             <ShieldCheck size={17} />
           </span>
