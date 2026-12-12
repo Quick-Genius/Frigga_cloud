@@ -4,8 +4,10 @@ import Navbar from './components/Navbar.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
+import Dashboard from './pages/Dashboard.jsx';
 import ItemList from './pages/ItemList.jsx';
 import ItemForm from './pages/ItemForm.jsx';
+import ItemDetail from './pages/ItemDetail.jsx';
 
 export default function App() {
   return (
@@ -15,6 +17,14 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/items"
             element={
@@ -32,6 +42,14 @@ export default function App() {
             }
           />
           <Route
+            path="/items/:id"
+            element={
+              <ProtectedRoute>
+                <ItemDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/items/:id/edit"
             element={
               <ProtectedRoute>
@@ -39,7 +57,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/items" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>
