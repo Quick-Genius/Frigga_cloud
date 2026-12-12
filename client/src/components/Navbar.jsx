@@ -18,7 +18,7 @@ export default function Navbar() {
       <div className="navbar-inner">
         <NavLink to={isAuthenticated ? '/dashboard' : '/login'} className="brand">
           <span className="brand-mark">
-            <ShieldCheck size={18} />
+            <ShieldCheck size={17} />
           </span>
           <span>ExpiryWatch</span>
         </NavLink>
@@ -42,7 +42,7 @@ export default function Navbar() {
 
             <div className="nav-actions">
               <NavLink to="/items/new" className="btn btn-primary btn-sm">
-                <Plus size={15} />
+                <Plus size={14} />
                 Add Item
               </NavLink>
 
@@ -66,7 +66,7 @@ export default function Navbar() {
               Sign In
             </NavLink>
             <NavLink to="/register" className="btn btn-primary btn-sm">
-              Get Started
+              Create Account
             </NavLink>
           </nav>
         )}

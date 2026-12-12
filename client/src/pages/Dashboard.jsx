@@ -67,22 +67,15 @@ export default function Dashboard() {
   }
 
   const counts = stats?.counts || {};
+  const total = counts.total ?? 0;
+  const okCount = counts.OK ?? 0;
+  const healthyPct = total > 0 ? Math.round((okCount / total) * 100) : 100;
   const needsAttention = stats?.needsAttention || [];
   const upcomingGroups = stats?.upcomingGroups || {};
 
   const kpiCards = [
-    {
-      label: 'Total Tracked',
-      value: counts.total ?? 0,
-      color: 'var(--ink)',
-      icon: Layers,
-    },
-    {
-      label: 'Expired',
-      value: counts.Expired ?? 0,
-      color: 'var(--danger)',
-      icon: ShieldAlert,
-    },
+    { label: 'Total Tracked', value: total, color: 'var(--ink)', icon: Layers },
+    { label: 'Expired', value: counts.Expired ?? 0, color: 'var(--danger)', icon: ShieldAlert },
     {
       label: 'Critical',
       value: counts.Critical ?? 0,
@@ -95,19 +88,17 @@ export default function Dashboard() {
       color: 'var(--warning)',
       icon: Clock,
     },
-    {
-      label: 'OK',
-      value: counts.OK ?? 0,
-      color: 'var(--success)',
-      icon: CheckCircle2,
-    },
-    {
-      label: 'Unknown',
-      value: counts.Unknown ?? 0,
-      color: 'var(--unknown)',
-      icon: HelpCircle,
-    },
+    { label: 'OK', value: okCount, color: 'var(--success)', icon: CheckCircle2 },
+    { label: 'Unknown', value: counts.Unknown ?? 0, color: 'var(--unknown)', icon: HelpCircle },
   ];
+
+  const barSegments = [
+    { count: okCount, color: '#16a34a' },
+    { count: counts['Expiring soon'] ?? 0, color: '#d97706' },
+    { count: counts.Critical ?? 0, color: '#ea580c' },
+    { count: counts.Expired ?? 0, color: '#dc2626' },
+    { count: counts.Unknown ?? 0, color: '#94a3b8' },
+  ].filter((seg) => seg.count > 0);
 
   return (
     <div className="container">
@@ -116,7 +107,7 @@ export default function Dashboard() {
           <span className="eyebrow">Portfolio Overview</span>
           <h1>Expiry Dashboard</h1>
           <p className="page-subtitle">
-            Overview of asset health, priority renewals, and upcoming expiration windows.
+            Real-time health across your certificates, domains, keys, and vendor licenses.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -129,6 +120,39 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
+
+      <section className="health-banner" aria-label="Portfolio health">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            flexWrap: 'wrap',
+            gap: '0.5rem',
+          }}
+        >
+          <div>
+            <span style={{ fontWeight: 700, fontSize: '0.96rem' }}>Fleet Health</span>
+            <span className="muted" style={{ marginLeft: '0.55rem', fontSize: '0.86rem' }}>
+              {okCount} of {total} assets within safe renewal window
+            </span>
+          </div>
+          <span className="tabular" style={{ fontWeight: 700, fontSize: '1.05rem' }}>
+            {healthyPct}% healthy
+          </span>
+        </div>
+        <div className="health-bar-track">
+          {barSegments.map((seg, idx) => (
+            <div
+              key={idx}
+              style={{
+                width: `${(seg.count / Math.max(1, total)) * 100}%`,
+                background: seg.color,
+              }}
+            />
+          ))}
+        </div>
+      </section>
 
       <section className="stats-grid" aria-label="Status counts">
         {kpiCards.map((card) => {
@@ -160,7 +184,7 @@ export default function Dashboard() {
             <div>
               <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Needs Attention</h2>
               <p className="muted" style={{ margin: '0.15rem 0 0', fontSize: '0.84rem' }}>
-                Assets currently expired, critical, expiring soon, or awaiting check.
+                Assets expired, critical, expiring soon, or awaiting TLS check.
               </p>
             </div>
             <Link to="/items" style={{ fontSize: '0.84rem', fontWeight: 600 }}>
