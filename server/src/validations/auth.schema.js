@@ -1,0 +1,38 @@
+import { z } from 'zod';
+import { isValidWebhookUrl } from '../utils/urlValidation.js';
+
+const webhookUrlSchema = z
+  .string()
+  .trim()
+  .refine(isValidWebhookUrl, {
+    message: 'Webhook URL must be a valid HTTPS Slack or Discord webhook URL',
+  })
+  .optional()
+  .default('');
+
+const notificationsSchema = z
+  .object({
+    email: z.boolean().optional(),
+    webhook: z.boolean().optional(),
+  })
+  .optional();
+
+export const registerSchema = z.object({
+  email: z.string().trim().email('Valid email is required').max(254),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password is too long'),
+  webhookUrl: webhookUrlSchema,
+  notifications: notificationsSchema,
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email('Valid email is required'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+export const updateProfileSchema = z.object({
+  webhookUrl: webhookUrlSchema.optional(),
+  notifications: notificationsSchema,
+});
