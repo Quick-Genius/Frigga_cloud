@@ -38,3 +38,19 @@ export const checkNowRateLimiter = createCheckNowRateLimiter(
   process.env.NODE_ENV === 'test' ? 5 : 10,
   60 * 1000
 );
+
+export const internalJobRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test',
+  handler: (_req, res) => {
+    res.status(429).json({
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Too many internal job requests',
+      },
+    });
+  },
+});

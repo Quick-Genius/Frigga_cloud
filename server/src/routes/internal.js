@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { getEnv } from '../config/env.js';
 import { triggerDailyJob } from '../controllers/jobController.js';
 import { authenticate } from '../middleware/auth.js';
+import { internalJobRateLimiter } from '../middleware/rateLimit.js';
 import { requireRole } from '../middleware/role.js';
 import { AppError } from '../utils/AppError.js';
 
@@ -29,7 +30,7 @@ function verifyJobSecret(req, _res, next) {
 
 const router = Router();
 
-router.post('/jobs/daily-run', verifyJobSecret, triggerDailyJob);
+router.post('/jobs/daily-run', internalJobRateLimiter, verifyJobSecret, triggerDailyJob);
 router.post('/jobs/daily-run/admin', authenticate, requireRole('admin'), triggerDailyJob);
 
 export default router;

@@ -162,7 +162,8 @@ export async function updateItem(id, updates, user) {
   const isRenewal =
     updates.expiresAt !== undefined &&
     newExpiresAtMs !== null &&
-    (previousExpiresAt === null || newExpiresAtMs > previousExpiresAt);
+    previousExpiresAt !== null &&
+    newExpiresAtMs > previousExpiresAt;
 
   if (isRenewal) {
     item.lastNotifiedMilestone = null;

@@ -86,10 +86,10 @@ export async function runDaily({
 
   const jobRun = lock.jobRun;
   const stats = {
-    itemsChecked: jobRun.stats?.itemsChecked || 0,
-    statusChanges: jobRun.stats?.statusChanges || 0,
+    itemsChecked: 0,
+    statusChanges: 0,
     notificationsSent: jobRun.stats?.notificationsSent || 0,
-    failures: jobRun.stats?.failures || 0,
+    failures: 0,
   };
 
   try {
