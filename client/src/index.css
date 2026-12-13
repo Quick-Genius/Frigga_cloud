@@ -1324,6 +1324,61 @@ code {
   font-size: 0.82rem;
   color: var(--ink-3);
 }
+.delivery-email-row {
+  padding: 14px 20px 18px;
+}
+.input-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.input-action-row input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+}
+.input-action-row .btn {
+  flex-shrink: 0;
+  height: 38px;
+}
+.field-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--ink-3);
+}
+.link-inline {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.link-inline:hover {
+  text-decoration: underline;
+}
+.inline-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.inline-status[data-tone='ok'] {
+  color: var(--ok);
+}
+.inline-status[data-tone='warn'] {
+  color: var(--soon);
+}
+.inline-status[data-tone='error'] {
+  color: var(--crit);
+}
 .settings-section-label {
   margin: 28px 0 10px;
   font-size: 0.74rem;
@@ -3704,6 +3759,13 @@ code {
   }
   .group-row {
     padding: 16px;
+  }
+  .input-action-row {
+    flex-wrap: wrap;
+  }
+  .input-action-row .btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .toolbar .field {

@@ -37,6 +37,12 @@ const userSchema = new mongoose.Schema(
         type: Boolean,
         default: true,
       },
+      emailAddress: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        default: '',
+      },
       webhook: {
         type: Boolean,
         default: false,

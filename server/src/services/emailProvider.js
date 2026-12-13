@@ -63,32 +63,73 @@ export function buildDigestEmail({ owner, items, dateKey }) {
   return { subject, text, html };
 }
 
+export function buildTestEmail({ to, accountEmail, frequency = 'daily' }) {
+  const subject = '[ExpiryWatch] Test notification email';
+  const text = [
+    `Hello ${accountEmail},`,
+    '',
+    `This is a test notification from ExpiryWatch confirming email delivery to ${to}.`,
+    `Current digest frequency: ${frequency}.`,
+    '',
+    'No action is needed.',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family:sans-serif;color:#0f172a;max-width:560px;">
+      <h2 style="margin-bottom:8px;">ExpiryWatch Test Notification</h2>
+      <p style="color:#475569;">
+        This confirms that your expiry digest alerts are configured to deliver to
+        <strong>${escapeHtml(to)}</strong>.
+      </p>
+      <p style="color:#475569;font-size:14px;">
+        Account: ${escapeHtml(accountEmail)} &bull; Digest cadence: <strong>${escapeHtml(frequency)}</strong>
+      </p>
+    </div>
+  `;
+
+  return { subject, text, html };
+}
+
+function resolveResendClient(resendClient) {
+  const { resendApiKey, resendFrom } = getEnv();
+  const client =
+    resendClient ||
+    (resendApiKey && !resendApiKey.includes('placeholder') ? new Resend(resendApiKey) : null);
+  return { client, resendFrom };
+}
+
+async function deliverEmail({ resendClient, to, subject, text, html }) {
+  const { client, resendFrom } = resolveResendClient(resendClient);
+
+  if (!client) {
+    return { skipped: true, reason: 'missing_resend_api_key', to };
+  }
+
+  const response = await client.emails.send({
+    from: resendFrom,
+    to,
+    subject,
+    text,
+    html,
+  });
+
+  if (response?.error) {
+    throw new Error(`Resend error: ${response.error.message || 'Unknown error'}`);
+  }
+
+  return { sent: true, id: response?.data?.id || null, to };
+}
+
 export function createEmailProvider(resendClient = null) {
   return {
     async send({ owner, items, dateKey }) {
-      const { resendApiKey, resendFrom } = getEnv();
-      const client =
-        resendClient ||
-        (resendApiKey && !resendApiKey.includes('placeholder') ? new Resend(resendApiKey) : null);
-
-      if (!client) {
-        return { skipped: true, reason: 'missing_resend_api_key' };
-      }
-
+      const to = owner.notifications?.emailAddress?.trim() || owner.email;
       const { subject, text, html } = buildDigestEmail({ owner, items, dateKey });
-      const response = await client.emails.send({
-        from: resendFrom,
-        to: owner.email,
-        subject,
-        text,
-        html,
-      });
-
-      if (response?.error) {
-        throw new Error(`Resend error: ${response.error.message || 'Unknown error'}`);
-      }
-
-      return { sent: true, id: response?.data?.id || null };
+      return deliverEmail({ resendClient, to, subject, text, html });
+    },
+    async sendTest({ to, accountEmail, frequency = 'daily' }) {
+      const { subject, text, html } = buildTestEmail({ to, accountEmail, frequency });
+      return deliverEmail({ resendClient, to, subject, text, html });
     },
   };
 }

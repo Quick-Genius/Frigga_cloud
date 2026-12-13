@@ -6,11 +6,15 @@ import {
   CalendarClock,
   CheckCircle2,
   Hash,
+  Info,
   KeyRound,
   Mail,
+  Send,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { extractErrorMessage } from '../services/api.js';
+import { api, extractErrorMessage } from '../services/api.js';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const FREQUENCY_OPTIONS = [
   { value: 'daily', title: 'Daily', hint: 'Once every 24h' },
@@ -37,39 +41,97 @@ export default function Settings() {
   const { user, updateProfile } = useAuth();
 
   const [emailEnabled, setEmailEnabled] = useState(user?.notifications?.email ?? true);
+  const [deliveryEmail, setDeliveryEmail] = useState(
+    user?.notifications?.emailAddress || user?.email || ''
+  );
   const [frequency, setFrequency] = useState(user?.notifications?.frequency || 'daily');
   const [saving, setSaving] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
   const [error, setError] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
+  const [testStatus, setTestStatus] = useState(null);
 
   const syncedUserIdRef = useRef(user?._id || null);
   useEffect(() => {
     if (user?._id && syncedUserIdRef.current !== user._id) {
       syncedUserIdRef.current = user._id;
       setEmailEnabled(user.notifications?.email ?? true);
+      setDeliveryEmail(user.notifications?.emailAddress || user.email || '');
       setFrequency(user.notifications?.frequency || 'daily');
     }
   }, [user]);
+
+  const trimmedEmail = deliveryEmail.trim().toLowerCase();
+  const accountEmail = (user?.email || '').trim().toLowerCase();
+  const effectiveEmail = trimmedEmail || accountEmail;
+  const isCustomEmail = Boolean(trimmedEmail && accountEmail && trimmedEmail !== accountEmail);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setSavedMessage('');
 
+    if (trimmedEmail && !EMAIL_PATTERN.test(trimmedEmail)) {
+      setError('Enter a valid notification email address.');
+      return;
+    }
+
+    const nextEmailAddress = !trimmedEmail || trimmedEmail === accountEmail ? '' : trimmedEmail;
+
     setSaving(true);
     try {
       await updateProfile({
         notifications: {
           email: emailEnabled,
+          emailAddress: nextEmailAddress,
           webhook: false,
           frequency,
         },
       });
+      if (!trimmedEmail && accountEmail) {
+        setDeliveryEmail(accountEmail);
+      }
       setSavedMessage('Notification preferences saved.');
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to update notification preferences'));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSendTestEmail() {
+    setError('');
+    setTestStatus(null);
+
+    if (!effectiveEmail || !EMAIL_PATTERN.test(effectiveEmail)) {
+      setTestStatus({
+        tone: 'error',
+        message: 'Enter a valid notification email address before sending a test.',
+      });
+      return;
+    }
+
+    setSendingTest(true);
+    try {
+      const { data } = await api.post('/auth/me/test-email', { email: effectiveEmail });
+      if (data?.skipped) {
+        setTestStatus({
+          tone: 'warn',
+          message: `Test email skipped locally for ${data.to} (configure RESEND_API_KEY to send live emails).`,
+        });
+      } else {
+        setTestStatus({
+          tone: 'ok',
+          message: `Test email sent to ${data?.to || effectiveEmail}.`,
+        });
+      }
+    } catch (err) {
+      setTestStatus({
+        tone: 'error',
+        message: extractErrorMessage(err, 'Failed to send test email'),
+      });
+    } finally {
+      setSendingTest(false);
     }
   }
 
@@ -117,7 +179,8 @@ export default function Settings() {
             <div className="group-text">
               <div className="group-title">Email Digests (Resend)</div>
               <div className="group-desc">
-                Receive one grouped {cadenceWord} summary at <strong>{user?.email}</strong>
+                Receive one grouped {cadenceWord} summary at{' '}
+                <strong>{effectiveEmail || 'your inbox'}</strong>
               </div>
             </div>
             <Switch
@@ -126,6 +189,65 @@ export default function Settings() {
               checked={emailEnabled}
               onChange={(e) => setEmailEnabled(e.target.checked)}
             />
+          </div>
+
+          <div className="group-row group-row-field delivery-email-row">
+            <div className="field">
+              <label htmlFor="pref-email-address">Notification delivery email</label>
+              <div className="input-action-row">
+                <input
+                  id="pref-email-address"
+                  type="email"
+                  autoComplete="email"
+                  value={deliveryEmail}
+                  onChange={(e) => {
+                    setDeliveryEmail(e.target.value);
+                    if (testStatus) setTestStatus(null);
+                  }}
+                  placeholder={user?.email || 'alerts@company.com'}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleSendTestEmail}
+                  disabled={sendingTest || !effectiveEmail}
+                >
+                  <Send size={13} />
+                  {sendingTest ? 'Sending...' : 'Send test email'}
+                </button>
+              </div>
+              <div className="field-hint-row">
+                <span>
+                  {isCustomEmail
+                    ? `Custom delivery address (account login remains ${user?.email}).`
+                    : 'Defaults to your account email. Edit to send alerts elsewhere.'}
+                </span>
+                {isCustomEmail && (
+                  <button
+                    type="button"
+                    className="link-inline"
+                    onClick={() => {
+                      setDeliveryEmail(user?.email || '');
+                      setTestStatus(null);
+                    }}
+                  >
+                    Use account email
+                  </button>
+                )}
+              </div>
+              {testStatus && (
+                <div className="inline-status" data-tone={testStatus.tone} role="status">
+                  {testStatus.tone === 'ok' ? (
+                    <CheckCircle2 size={14} />
+                  ) : testStatus.tone === 'warn' ? (
+                    <Info size={14} />
+                  ) : (
+                    <AlertCircle size={14} />
+                  )}
+                  <span>{testStatus.message}</span>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="group-row group-row-muted">

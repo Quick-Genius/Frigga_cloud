@@ -37,17 +37,14 @@ describe('Settings page', () => {
 
   it('shows Slack/Discord as coming soon and saves email & frequency via PATCH /auth/me', async () => {
     const user = userEvent.setup();
-    api.patch.mockResolvedValue({
-      data: {
-        user: {
-          _id: 'u1',
-          email: 'owner@example.com',
-          role: 'member',
-          webhookUrl: '',
-          notifications: { email: true, webhook: false, frequency: 'weekly' },
-        },
-      },
-    });
+    const patchPayload = {
+      _id: 'u1',
+      email: 'owner@example.com',
+      role: 'member',
+      webhookUrl: '',
+      notifications: { email: true, emailAddress: '', webhook: false, frequency: 'weekly' },
+    };
+    api.patch.mockResolvedValue({ data: { user: patchPayload } });
 
     render(
       <MemoryRouter>
@@ -60,15 +57,73 @@ describe('Settings page', () => {
     expect(await screen.findByText(/owner@example.com/i)).toBeInTheDocument();
     expect(screen.getByText('Coming soon')).toBeInTheDocument();
     expect(screen.getByText('Slack / Discord Webhook')).toBeInTheDocument();
+    expect(screen.getByLabelText(/notification delivery email/i)).toHaveValue('owner@example.com');
 
     await user.click(screen.getByRole('radio', { name: /weekly/i }));
     await user.click(screen.getByRole('button', { name: /save preferences/i }));
 
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith('/auth/me', {
-        notifications: { email: true, webhook: false, frequency: 'weekly' },
+        notifications: { email: true, emailAddress: '', webhook: false, frequency: 'weekly' },
       });
     });
     expect(await screen.findByRole('status')).toHaveTextContent('Notification preferences saved.');
+  });
+
+  it('saves a custom notification email and sends a test email via POST /auth/me/test-email', async () => {
+    const user = userEvent.setup();
+    api.patch.mockResolvedValue({
+      data: {
+        user: {
+          _id: 'u1',
+          email: 'owner@example.com',
+          role: 'member',
+          webhookUrl: '',
+          notifications: {
+            email: true,
+            emailAddress: 'oncall@company.com',
+            webhook: false,
+            frequency: 'daily',
+          },
+        },
+      },
+    });
+    api.post.mockResolvedValue({
+      data: { sent: true, id: 'email_123', to: 'oncall@company.com' },
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <Settings />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/owner@example\.com/i);
+    const emailInput = screen.getByLabelText(/notification delivery email/i);
+    expect(emailInput).toHaveValue('owner@example.com');
+    await user.clear(emailInput);
+    await user.type(emailInput, 'oncall@company.com');
+
+    await user.click(screen.getByRole('button', { name: /send test email/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/auth/me/test-email', {
+        email: 'oncall@company.com',
+      });
+    });
+    expect(await screen.findByText(/test email sent to oncall@company\.com/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /save preferences/i }));
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith('/auth/me', {
+        notifications: {
+          email: true,
+          emailAddress: 'oncall@company.com',
+          webhook: false,
+          frequency: 'daily',
+        },
+      });
+    });
   });
 });

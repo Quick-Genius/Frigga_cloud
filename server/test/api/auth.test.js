@@ -140,6 +140,58 @@ describe('Auth API & Service', () => {
     expect(badFreq.status).toBe(400);
   });
 
+  it('saves notification email override and handles POST /auth/me/test-email', async () => {
+    const reg = await request(app).post('/auth/register').send({
+      email: 'alerts-owner@example.com',
+      password: 'Password123!',
+    });
+
+    const patchRes = await request(app)
+      .patch('/auth/me')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({
+        notifications: {
+          email: true,
+          emailAddress: 'Ops-Team@Example.com',
+          frequency: 'monthly',
+        },
+      });
+
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.user.email).toBe('alerts-owner@example.com');
+    expect(patchRes.body.user.notifications.emailAddress).toBe('ops-team@example.com');
+
+    const badEmail = await request(app)
+      .patch('/auth/me')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({ notifications: { emailAddress: 'not-an-email' } });
+    expect(badEmail.status).toBe(400);
+
+    const testInvalid = await request(app)
+      .post('/auth/me/test-email')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({ email: 'bad-address' });
+    expect(testInvalid.status).toBe(400);
+
+    const testSkipped = await request(app)
+      .post('/auth/me/test-email')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({});
+    expect(testSkipped.status).toBe(200);
+    expect(testSkipped.body).toEqual({
+      skipped: true,
+      reason: 'missing_resend_api_key',
+      to: 'ops-team@example.com',
+    });
+
+    const resetRes = await request(app)
+      .patch('/auth/me')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({ notifications: { emailAddress: '' } });
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.user.notifications.emailAddress).toBe('');
+  });
+
   it('rejects malformed JSON body with consistent error shape', async () => {
     const res = await request(app)
       .post('/auth/login')

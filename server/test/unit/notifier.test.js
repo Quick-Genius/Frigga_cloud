@@ -72,6 +72,40 @@ describe('Notifier, EmailProvider (Resend), and WebhookProvider', () => {
     ).rejects.toThrow(/Invalid webhook URL/i);
   });
 
+  it('routes digest to notifications.emailAddress override and supports sendTest', async () => {
+    const mockResend = {
+      emails: {
+        send: vi.fn().mockResolvedValue({ data: { id: 'email-override-1' }, error: null }),
+      },
+    };
+    const emailProv = createEmailProvider(mockResend);
+    const customOwner = {
+      email: 'owner@example.com',
+      notifications: { email: true, emailAddress: 'oncall@company.com', frequency: 'weekly' },
+    };
+
+    const digestResult = await emailProv.send({
+      owner: customOwner,
+      items,
+      dateKey: '2026-12-12',
+    });
+    expect(digestResult).toEqual({ sent: true, id: 'email-override-1', to: 'oncall@company.com' });
+    expect(mockResend.emails.send.mock.calls[0][0].to).toBe('oncall@company.com');
+
+    const testResult = await emailProv.sendTest({
+      to: 'alerts@company.com',
+      accountEmail: 'owner@example.com',
+      frequency: 'weekly',
+    });
+    expect(testResult).toEqual({ sent: true, id: 'email-override-1', to: 'alerts@company.com' });
+    expect(mockResend.emails.send.mock.calls[1][0]).toEqual(
+      expect.objectContaining({
+        to: 'alerts@company.com',
+        subject: '[ExpiryWatch] Test notification email',
+      })
+    );
+  });
+
   it('rejects redirect responses when httpClient enforces validateStatus', async () => {
     const mockHttp = {
       post: vi.fn().mockImplementation((_url, _data, config) => {

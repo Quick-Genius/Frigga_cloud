@@ -4,6 +4,7 @@ import { clerkClient, verifyToken as verifyClerkToken } from '@clerk/express';
 import { User } from '../models/User.js';
 import { getEnv } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
+import { emailProvider } from './emailProvider.js';
 
 const SALT_ROUNDS = 10;
 
@@ -207,8 +208,17 @@ export async function updateCurrentUser(userId, updates) {
     user.webhookUrl = updates.webhookUrl;
   }
   if (updates.notifications) {
+    const rawEmailAddress = updates.notifications.emailAddress;
+    const nextEmailAddress =
+      rawEmailAddress !== undefined
+        ? rawEmailAddress === user.email
+          ? ''
+          : rawEmailAddress
+        : (user.notifications.emailAddress ?? '');
+
     user.notifications = {
       email: updates.notifications.email ?? user.notifications.email,
+      emailAddress: nextEmailAddress,
       webhook: updates.notifications.webhook ?? user.notifications.webhook,
       frequency: updates.notifications.frequency ?? user.notifications.frequency ?? 'daily',
       lastDigestSentAt: user.notifications.lastDigestSentAt ?? null,
@@ -217,4 +227,34 @@ export async function updateCurrentUser(userId, updates) {
 
   await user.save();
   return user.toJSON();
+}
+
+export async function sendTestNotificationEmail(
+  userId,
+  overrideEmail = '',
+  provider = emailProvider
+) {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new AppError(404, 'NOT_FOUND', 'User not found');
+  }
+
+  const normalizedOverride =
+    typeof overrideEmail === 'string' ? overrideEmail.trim().toLowerCase() : '';
+  const recipient = normalizedOverride || user.notifications?.emailAddress?.trim() || user.email;
+  const frequency = user.notifications?.frequency || 'daily';
+
+  try {
+    return await provider.sendTest({
+      to: recipient,
+      accountEmail: user.email,
+      frequency,
+    });
+  } catch (error) {
+    throw new AppError(
+      502,
+      'EMAIL_DELIVERY_FAILED',
+      error.message || 'Failed to send test email via Resend'
+    );
+  }
 }

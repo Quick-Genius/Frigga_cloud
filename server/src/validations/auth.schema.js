@@ -11,13 +11,27 @@ const webhookUrlSchema = z
   .optional()
   .default('');
 
+const optionalNotificationEmailSchema = z
+  .string()
+  .trim()
+  .max(254, 'Notification email must be at most 254 characters')
+  .transform((val) => val.toLowerCase())
+  .refine((val) => val === '' || z.string().email().safeParse(val).success, {
+    message: 'Enter a valid notification email address',
+  });
+
 const notificationsSchema = z
   .object({
     email: z.boolean().optional(),
+    emailAddress: optionalNotificationEmailSchema.optional(),
     webhook: z.boolean().optional(),
     frequency: z.enum(NOTIFICATION_FREQUENCIES).optional(),
   })
   .optional();
+
+export const testEmailSchema = z.object({
+  email: optionalNotificationEmailSchema.optional(),
+});
 
 export const registerSchema = z.object({
   email: z.string().trim().email('Valid email is required').max(254),
