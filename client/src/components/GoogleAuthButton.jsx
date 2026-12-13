@@ -1,0 +1,75 @@
+import { useState } from 'react';
+import { useSignIn } from '@clerk/clerk-react';
+import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
+
+export const CLERK_ENABLED = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
+
+function GoogleGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.3 0 6.08-1.09 8.105-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.225 1.18-3.24 0-5.985-2.19-6.965-5.13H1.03v3.14C3.05 21.19 7.21 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.035 14.04A7.18 7.18 0 0 1 4.65 12c0-.71.13-1.4.385-2.04V6.82H1.03A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.03 5.18l4.005-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.81 1.03 6.82l4.005 3.14C6.015 6.94 8.76 4.75 12 4.75Z"
+      />
+    </svg>
+  );
+}
+
+function ClerkGoogleButton({ onError }) {
+  const { isLoaded, signIn } = useSignIn();
+  const [redirecting, setRedirecting] = useState(false);
+
+  async function handleGoogleClick() {
+    if (!isLoaded || !signIn) return;
+    setRedirecting(true);
+    try {
+      await signIn.authenticateWithRedirect({
+        strategy: 'oauth_google',
+        redirectUrl: '/sso-callback',
+        redirectUrlComplete: '/sso-complete',
+      });
+    } catch (err) {
+      setRedirecting(false);
+      onError?.(err?.errors?.[0]?.message || err?.message || 'Google sign-in failed');
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-google"
+        onClick={handleGoogleClick}
+        disabled={!isLoaded || redirecting}
+      >
+        <GoogleGlyph />
+        <span>{redirecting ? 'Connecting to Google...' : 'Continue with Google'}</span>
+      </button>
+
+      <div className="auth-or-divider" aria-hidden="true">
+        <span>or</span>
+      </div>
+    </>
+  );
+}
+
+export default function GoogleAuthButton({ onError, enabled }) {
+  const clerkAvailable = useClerkAvailable();
+  const isActive = enabled !== undefined ? enabled : CLERK_ENABLED && clerkAvailable;
+  if (!isActive) {
+    return null;
+  }
+  return <ClerkGoogleButton onError={onError} />;
+}

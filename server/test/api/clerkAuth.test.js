@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { User } from '../../src/models/User.js';
 import {
+  exchangeClerkToken,
   findOrProvisionClerkUser,
   loginUser,
   registerUser,
@@ -102,5 +103,27 @@ describe('Clerk Backend Auth Provider', () => {
     expect(linked._id.toString()).toBe(existing._id.toString());
     expect(linked.clerkId).toBe('user_clerk_456');
     expect(linked.role).toBe('admin');
+  });
+
+  it('exchanges a verified Clerk OAuth session token for an ExpiryWatch JWT', async () => {
+    const mockVerifyFn = vi.fn().mockResolvedValue({ sub: 'user_oauth_google_1' });
+    const mockClerkApi = {
+      users: {
+        getUser: vi.fn().mockResolvedValue({
+          id: 'user_oauth_google_1',
+          primaryEmailAddressId: 'em_g1',
+          emailAddresses: [{ id: 'em_g1', emailAddress: 'googleuser@gmail.com' }],
+        }),
+      },
+    };
+
+    const result = await exchangeClerkToken('clerk-oauth-jwt', {
+      verifyFn: mockVerifyFn,
+      clerkApi: mockClerkApi,
+    });
+
+    expect(result.token).toBeTypeOf('string');
+    expect(result.user.email).toBe('googleuser@gmail.com');
+    expect(result.user.clerkId).toBe('user_oauth_google_1');
   });
 });

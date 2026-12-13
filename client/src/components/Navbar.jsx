@@ -1,16 +1,51 @@
 import { NavLink, useNavigate } from 'react-router-dom';
+import { useClerk } from '@clerk/clerk-react';
 import { Bell, LogOut, Plus, ShieldCheck } from 'lucide-react';
+import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
-export default function Navbar() {
-  const { user, isAuthenticated, logout } = useAuth();
+function ClerkLogoutButton({ onLogout }) {
+  const { signOut } = useClerk();
+  const navigate = useNavigate();
+
+  async function handleLogout() {
+    try {
+      await signOut();
+    } catch {
+      // Ignore if user signed in via local password session
+    } finally {
+      onLogout();
+      navigate('/login');
+    }
+  }
+
+  return (
+    <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>
+      <LogOut size={14} />
+      Logout
+    </button>
+  );
+}
+
+function LocalLogoutButton({ onLogout }) {
   const navigate = useNavigate();
 
   function handleLogout() {
-    logout();
+    onLogout();
     navigate('/login');
   }
 
+  return (
+    <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>
+      <LogOut size={14} />
+      Logout
+    </button>
+  );
+}
+
+export default function Navbar() {
+  const { user, isAuthenticated, logout } = useAuth();
+  const clerkAvailable = useClerkAvailable();
   const initial = user?.email ? user.email.slice(0, 1).toUpperCase() : '?';
 
   return (
@@ -54,10 +89,11 @@ export default function Navbar() {
                 <span className="role-tag">{user?.role}</span>
               </div>
 
-              <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>
-                <LogOut size={14} />
-                Logout
-              </button>
+              {clerkAvailable ? (
+                <ClerkLogoutButton onLogout={logout} />
+              ) : (
+                <LocalLogoutButton onLogout={logout} />
+              )}
             </div>
           </>
         ) : (

@@ -36,3 +36,7 @@ export const updateProfileSchema = z.object({
   webhookUrl: webhookUrlSchema.optional(),
   notifications: notificationsSchema,
 });
+
+export const clerkExchangeSchema = z.object({
+  token: z.string().trim().min(1, 'Clerk session token is required'),
+});

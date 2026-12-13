@@ -5,6 +5,8 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
+import SsoCallback from './pages/SsoCallback.jsx';
+import SsoComplete from './pages/SsoComplete.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ItemList from './pages/ItemList.jsx';
 import ItemForm from './pages/ItemForm.jsx';
@@ -20,6 +22,8 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/sso-callback" element={<SsoCallback />} />
+          <Route path="/sso-complete" element={<SsoComplete />} />
           <Route
             path="/dashboard"
             element={

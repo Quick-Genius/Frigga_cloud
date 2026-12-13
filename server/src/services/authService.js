@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { clerkClient } from '@clerk/express';
+import { clerkClient, verifyToken as verifyClerkToken } from '@clerk/express';
 import { User } from '../models/User.js';
 import { getEnv } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
@@ -159,6 +159,32 @@ export async function loginUser({ email, password }, clerkApi = null) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
   }
 
+  const token = signToken(user);
+  return { token, user: user.toJSON() };
+}
+
+export async function exchangeClerkToken(
+  clerkToken,
+  { verifyFn = verifyClerkToken, clerkApi = clerkClient } = {}
+) {
+  const { clerkSecretKey } = getEnv();
+  if (!clerkSecretKey && verifyFn === verifyClerkToken) {
+    throw new AppError(503, 'CLERK_NOT_CONFIGURED', 'Clerk authentication is not configured');
+  }
+
+  let payload;
+  try {
+    payload = await verifyFn(clerkToken, { secretKey: clerkSecretKey });
+  } catch {
+    throw new AppError(401, 'UNAUTHORIZED', 'Invalid or expired Clerk session');
+  }
+
+  const clerkId = payload?.sub;
+  if (!clerkId) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Invalid or expired Clerk session');
+  }
+
+  const user = await findOrProvisionClerkUser(clerkId, clerkApi);
   const token = signToken(user);
   return { token, user: user.toJSON() };
 }

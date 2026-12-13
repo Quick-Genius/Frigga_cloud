@@ -60,6 +60,15 @@ export function AuthProvider({ children }) {
     [persistSession]
   );
 
+  const loginWithClerk = useCallback(
+    async (clerkToken) => {
+      const res = await api.post('/auth/clerk', { token: clerkToken });
+      persistSession(res.data.token, res.data.user);
+      return res.data.user;
+    },
+    [persistSession]
+  );
+
   const updateProfile = useCallback(async (updates) => {
     const res = await api.patch('/auth/me', updates);
     setUser(res.data.user);
@@ -75,6 +84,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: Boolean(user && token),
         login,
         register,
+        loginWithClerk,
         logout,
         refreshUser,
         updateProfile,

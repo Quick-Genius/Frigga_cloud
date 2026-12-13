@@ -1,4 +1,5 @@
 import {
+  exchangeClerkToken,
   getCurrentUser,
   loginUser,
   registerUser,
@@ -23,4 +24,9 @@ export async function me(req, res) {
 export async function updateMe(req, res) {
   const user = await updateCurrentUser(req.user.id, req.body);
   res.status(200).json({ user });
+}
+
+export async function clerkExchange(req, res) {
+  const result = await exchangeClerkToken(req.body.token);
+  res.status(200).json(result);
 }

@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import GoogleAuthButton from '../components/GoogleAuthButton.jsx';
 import { extractErrorMessage } from '../services/api.js';
 
 export default function Register() {
@@ -67,6 +68,8 @@ export default function Register() {
             <span>{error}</span>
           </div>
         )}
+
+        <GoogleAuthButton onError={setError} />
 
         <form onSubmit={handleSubmit} className="form-grid" noValidate>
           <div className="field">
