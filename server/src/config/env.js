@@ -24,6 +24,24 @@ export function validateEnv(overrides = process.env) {
   }
 }
 
+/**
+ * TRUST_PROXY tells Express how many reverse-proxy hops sit in front of the app, so `req.ip` is the real
+ * client and rate limits are per client rather than one shared bucket for the proxy.
+ * Examples: 1 (Render/Railway/Heroku/Vercel/one load balancer), 2 (CDN + load balancer), loopback.
+ * Leave unset when clients connect directly. Never use `true` (it trusts spoofed X-Forwarded-For).
+ */
+export function parseTrustProxy(raw = process.env.TRUST_PROXY) {
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  if (!value || value === 'false' || value === '0') return undefined;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value === 'true') {
+    throw new Error(
+      'TRUST_PROXY=true trusts any X-Forwarded-For header; use a hop count such as 1'
+    );
+  }
+  return value;
+}
+
 export function getEnv() {
   return {
     nodeEnv: process.env.NODE_ENV || 'development',
@@ -49,5 +67,8 @@ export function getEnv() {
     clerkPublishableKey:
       process.env.CLERK_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || '',
     clerkSecretKey: process.env.CLERK_SECRET_KEY || '',
+    trustProxy: parseTrustProxy(),
+    // Hard ceiling on items per account, so a leaked or buggy API key cannot fill the database
+    maxItemsPerAccount: Number(process.env.MAX_ITEMS_PER_ACCOUNT) || 5000,
   };
 }

@@ -106,79 +106,107 @@ Automate expiry tracking from CI/CD pipelines, cron scripts, or internal invento
 
 > **Metadata-only security notice:** Send **expiry metadata only** (`name`, `externalId`, `type`, `hostname`, `expiresAt`, `criticality`). Never send private keys, API secret values, tokens, or credentials to ExpiryWatch.
 
-### Authentication & Limits
+### Authentication, scopes & limits
 
-- **Key format:** `ew_live_` + 32 random bytes encoded as base64url (stored exclusively as a SHA-256 hash; the raw key is displayed once upon creation).
-- **Headers:** `Authorization: Bearer ew_live_...` or `X-API-Key: ew_live_...`. User JWTs are rejected on `/v1/ingest/items`.
-- **Quotas & rate limits:** Maximum **5 active keys** per account; ingest is rate-limited to **60 requests/minute per API key** (`10/min` in `test`).
-- **Idempotency & SSL rules:** Items upsert atomically by `(owner, externalId)`. Advancing `expiresAt` logs a `renewed` `ItemEvent` and resets alert milestones. `ssl` items reuse SSRF hostname/port (`443`, `8443`) validation without running TLS handshakes inside the ingest request (`expiresAt` may be omitted to create `Unknown` items for the daily job to populate).
+- **Key format:** `ew_live_` + 32 random bytes encoded as base64url. Stored only as a SHA-256 hash; the raw key is shown once on creation. The first 12 characters (`ew_live_AbCd`) are kept for display so keys can be told apart.
+- **Headers:** `Authorization: Bearer ew_live_...` (scheme is case-insensitive) or `X-API-Key: ew_live_...`. User JWTs are rejected on `/v1/ingest/*` and `/v1/items`.
+- **Scopes:** each key is created with one or more scopes. `ingest` allows `POST /v1/ingest/items`; `read` allows `GET /v1/items` and `GET /v1/summary`. A valid key without the needed scope gets `403 FORBIDDEN`. Keys created before scopes existed stay write-only.
+- **Tenant isolation:** a key only ever sees and changes its owner's items, even if the owner is an admin.
+- **Limits:** max **5 active keys** per account; **60 requests/minute per key** for ingest and **120/minute** for reads (`429` + `Retry-After`); **300 requests/minute per client IP** before the key is even looked up (`PUBLIC_API_IP_LIMIT_PER_MIN`, raise it when many pipelines share one egress IP); **1 MB** body; **50 items** per batch; **5,000 items** per account (`MAX_ITEMS_PER_ACCOUNT`).
+- **Reverse proxies:** set `TRUST_PROXY` to the number of proxy hops in front of the API (usually `1`) so rate limits apply per client instead of to the proxy as a whole. Leave it unset when clients connect directly. `true` is rejected on purpose.
 
-### Push API Endpoints
+### Ingest rules
 
-| Method   | Direct Server Path | Vite Proxy Path        | Auth           | Purpose                                                |
-| -------- | ------------------ | ---------------------- | -------------- | ------------------------------------------------------ |
-| `POST`   | `/v1/api-keys`     | `/api/v1/api-keys`     | JWT / Clerk    | Create key (`{ name }`) -> returns `key` once          |
-| `GET`    | `/v1/api-keys`     | `/api/v1/api-keys`     | JWT / Clerk    | List active keys (`keyPrefix`, `lastUsedAt`, etc.)     |
-| `DELETE` | `/v1/api-keys/:id` | `/api/v1/api-keys/:id` | JWT / Clerk    | Owner-scoped revoke (`200 { revoked: true, id }`)      |
-| `POST`   | `/v1/ingest/items` | `/api/v1/ingest/items` | `ew_live_` Key | Upsert 1 object or array (1–50 items), partial results |
+- **Idempotent upsert by `(owner, externalId)`**, backed by a unique database index. Parallel pipelines pushing the same item cannot create duplicates. Pushing identical data returns `unchanged` and writes nothing, so item history is not flooded by CI re-runs.
+- **Dates are strict ISO-8601:** `YYYY-MM-DD` (read as 00:00 UTC) or a timestamp with a timezone (`2027-09-01T00:00:00Z`, `...+05:30`). Anything else (`"1"`, `"09/01/2027"`, `"2027-02-30"`, a timestamp without a timezone) is rejected.
+- **SSL items:** `hostname` must be a fully qualified domain name or a public IPv4 address (`localhost.`, `127.1`, `2130706433`, single-label names and private ranges are rejected; ports `443`/`8443` only). `expiresAt` is optional: the daily job reads the real certificate and keeps re-checking it every day, even for pipeline-managed items, so a nightly push never freezes the date. `expiresAt: null` or `""` is ignored and never erases a known expiry.
+- **Warnings, not silent drops:** unknown fields (`expires_at`), a type change, or an `expiresAt` that moves earlier are reported in the result's `warnings` array.
+- **Renewals:** moving `expiresAt` forward logs a `renewed` event and resets alert milestones.
 
-### Request & Response Example
+### Push API endpoints
 
-**Request (`POST /v1/ingest/items`):**
+| Method   | Direct server path       | Via Vite dev proxy           | Auth          | Purpose                                                                                                             |
+| -------- | ------------------------ | ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `POST`   | `/v1/api-keys`           | `/api/v1/api-keys`           | JWT / Clerk   | Create key (`{ name, scopes? }`), returns `key` once                                                                |
+| `GET`    | `/v1/api-keys`           | `/api/v1/api-keys`           | JWT / Clerk   | List active keys with scopes, usage totals and last error                                                           |
+| `GET`    | `/v1/api-keys/:id/usage` | `/api/v1/api-keys/:id/usage` | JWT / Clerk   | Daily request/item/failure counts (`?days=14`, max 90)                                                              |
+| `DELETE` | `/v1/api-keys/:id`       | `/api/v1/api-keys/:id`       | JWT / Clerk   | Owner-scoped revoke                                                                                                 |
+| `POST`   | `/v1/ingest/items`       | `/api/v1/ingest/items`       | key: `ingest` | Upsert 1 object or an array of 1-50                                                                                 |
+| `GET`    | `/v1/items`              | `/api/v1/items`              | key: `read`   | List items (`status`, `type`, `criticality`, `externalId`, `search`, `expiringWithinDays`, `page`, `limit`, `sort`) |
+| `GET`    | `/v1/summary`            | `/api/v1/summary`            | key: `read`   | Counts by status, `ok` health flag, next expiry                                                                     |
 
-```json
-[
-  {
-    "externalId": "prod-stripe-key",
-    "name": "Stripe Production Key",
-    "type": "api_key",
-    "expiresAt": "2027-09-01T00:00:00.000Z",
-    "criticality": "high",
-    "renewalUrl": "https://dashboard.stripe.com/apikeys"
-  },
-  {
-    "externalId": "prod-edge-tls",
-    "name": "api.example.com TLS",
-    "type": "ssl",
-    "hostname": "api.example.com",
-    "port": 443
-  }
-]
-```
+> The API itself is mounted at the root (`/v1/...`). The `/api` prefix exists only where a proxy strips it (Vite in development, or a rewrite you configure on your host). The snippets in **Settings → API Keys** are generated from the base URL your build is actually configured with.
 
-**Response (`200 OK` — per-item partial success):**
+### Push response and status codes
 
 ```json
 {
+  "summary": { "received": 3, "created": 1, "updated": 0, "unchanged": 1, "failed": 1 },
   "results": [
-    { "externalId": "prod-stripe-key", "result": "created", "id": "67c0..." },
-    { "externalId": "prod-edge-tls", "result": "created", "id": "67c1..." }
+    { "index": 0, "externalId": "prod-stripe-key", "result": "created", "id": "67c0..." },
+    {
+      "index": 1,
+      "externalId": "prod-edge-tls",
+      "result": "unchanged",
+      "id": "67c1...",
+      "warnings": ["unknown field \"expires_at\" was ignored"]
+    },
+    {
+      "index": 2,
+      "externalId": null,
+      "result": "failed",
+      "error": "externalId is required and must be a string"
+    }
   ]
 }
 ```
 
-### cURL Snippet
+| Status | Meaning                                                         |
+| ------ | --------------------------------------------------------------- |
+| `200`  | every item accepted (`created`, `updated` or `unchanged`)       |
+| `207`  | some items failed: inspect `results` (each carries its `index`) |
+| `422`  | every item failed                                               |
+| `400`  | malformed request (empty body, bad JSON, over 50 items)         |
+| `401`  | missing, unknown or revoked key                                 |
+| `403`  | valid key without the required scope                            |
+| `413`  | body over 1 MB                                                  |
+| `429`  | rate limited: wait `Retry-After` seconds                        |
+
+`curl --fail` only reacts to HTTP errors, so a `207` passes. In CI, also assert `summary.failed == 0` as shown below.
+
+### cURL
 
 ```bash
-curl -X POST "http://localhost:5001/v1/ingest/items" \
+curl --fail-with-body -sS -X POST "http://localhost:5001/v1/ingest/items" \
   -H "Authorization: Bearer ew_live_..." \
   -H "Content-Type: application/json" \
   -d '[{"externalId":"prod-api-key-1","name":"Payments API key","type":"api_key","expiresAt":"2027-09-01","criticality":"high"}]'
+
+# read side (key with the "read" scope)
+curl -sS "http://localhost:5001/v1/summary" -H "X-API-Key: ew_live_..."
+curl -sS "http://localhost:5001/v1/items?expiringWithinDays=30&status=Critical" -H "X-API-Key: ew_live_..."
 ```
 
-### GitHub Actions Snippet
+### GitHub Actions
 
 ```yaml
 - name: Push expiries to ExpiryWatch
   env:
     EXPIRYWATCH_API_KEY: ${{ secrets.EXPIRYWATCH_API_KEY }}
-    EXPIRYWATCH_URL: ${{ vars.EXPIRYWATCH_URL }}
+    EXPIRYWATCH_URL: ${{ vars.EXPIRYWATCH_URL }} # e.g. https://api.example.com
   run: |
-    curl -fsS -X POST "$EXPIRYWATCH_URL/v1/ingest/items" \
+    curl --fail-with-body -sS -X POST "$EXPIRYWATCH_URL/v1/ingest/items" \
       -H "Authorization: Bearer $EXPIRYWATCH_API_KEY" \
       -H "Content-Type: application/json" \
-      -d '[{"externalId":"cert-prod-edge","name":"Prod SSL","type":"ssl","hostname":"example.com"}]'
+      -d @expiries.json | tee result.json
+    jq -e '.summary.failed == 0' result.json
 ```
+
+### Operations
+
+- **Indexes are verified at startup.** If the unique `(owner, externalId)` index cannot be built, the server logs a clear error instead of failing silently.
+- **Upgrading a database that already has duplicates** (created before this index worked): back up, then run `node server/scripts/dedupe-external-ids.js` (dry run) and `--apply` to keep the oldest copy of each item and build the index.
+- **Deploying the web app and API on different hosts:** point `VITE_BACKEND_URL` at the API origin, or add a rewrite on your host that forwards `/api/*` to it with the prefix removed, so the generated snippets resolve.
 
 ---
 

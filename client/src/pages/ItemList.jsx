@@ -21,7 +21,7 @@ import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { formatDateShort, formatRelativeExpiry } from '../utils/dateFormat.js';
-import { statusTone, typeLabel } from '../utils/assetTypes.js';
+import { isApiManaged, statusTone, typeLabel } from '../utils/assetTypes.js';
 
 const STATUS_OPTIONS = ['OK', 'Expiring soon', 'Critical', 'Expired', 'Unknown'];
 const CRITICALITY_OPTIONS = ['low', 'medium', 'high'];
@@ -266,6 +266,13 @@ export default function ItemList() {
                             {item.name}
                           </Link>
                           <span className="row-sub">
+                            {isApiManaged(item) && (
+                              <>
+                                <span className="source-tag" title="Managed by the Push API">
+                                  API
+                                </span>{' '}
+                              </>
+                            )}
                             {typeLabel(item.type)}
                             {item.hostname && (
                               <>

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Pencil,
+  PlugZap,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
@@ -14,8 +15,14 @@ import { api, extractErrorMessage } from '../services/api.js';
 import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
 import Skeleton from '../components/Skeleton.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
-import { daysUntil, formatRelativeExpiry } from '../utils/dateFormat.js';
-import { statusTone, thresholdsFor, typeLabel } from '../utils/assetTypes.js';
+import { daysUntil, formatExpiryLong, formatRelativeExpiry } from '../utils/dateFormat.js';
+import {
+  isApiManaged,
+  sourceLabel,
+  statusTone,
+  thresholdsFor,
+  typeLabel,
+} from '../utils/assetTypes.js';
 
 function capitalize(value = '') {
   return value.charAt(0).toUpperCase() + value.slice(1);
@@ -212,6 +219,22 @@ export default function ItemDetail() {
         </div>
       )}
 
+      {isApiManaged(item) && (
+        <div className="notice notice-info" role="note">
+          <PlugZap size={18} />
+          <span>
+            This item is managed by your pipeline through the Push API
+            {item.externalId && (
+              <>
+                {' '}
+                (<code>{item.externalId}</code>)
+              </>
+            )}
+            . Edits made here are overwritten the next time it is pushed.
+          </span>
+        </div>
+      )}
+
       <section className="card detail-hero" data-tone={tone}>
         <div className="detail-identity">
           <AssetTypeIcon type={item.type} size="lg" />
@@ -219,7 +242,7 @@ export default function ItemDetail() {
             <h1>{item.name}</h1>
             <p className="page-subtitle">
               {typeLabel(item.type)} · {capitalize(item.criticality)} criticality ·{' '}
-              {item.source === 'auto' ? 'Auto-checked' : 'Manual entry'}
+              {sourceLabel(item.source)}
             </p>
             <div className="detail-status">
               <StatusBadge status={item.status} />
@@ -249,9 +272,7 @@ export default function ItemDetail() {
             <div className="kv-row">
               <dt>Expires at</dt>
               <dd className="tabular">
-                {item.expiresAt
-                  ? format(new Date(item.expiresAt), 'MMM d, yyyy · HH:mm')
-                  : 'Unknown (pending check)'}
+                {formatExpiryLong(item.expiresAt) || 'Unknown (pending check)'}
                 <span className="kv-sub">{formatRelativeExpiry(item.expiresAt)}</span>
               </dd>
             </div>
@@ -293,6 +314,13 @@ export default function ItemDetail() {
                 )}
               </dd>
             </div>
+
+            {item.externalId && (
+              <div className="kv-row">
+                <dt>External ID</dt>
+                <dd className="mono">{item.externalId}</dd>
+              </div>
+            )}
 
             <div className="kv-row kv-row-block">
               <dt>Notes</dt>

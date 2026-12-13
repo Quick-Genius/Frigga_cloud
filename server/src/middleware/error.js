@@ -81,6 +81,24 @@ export function errorHandler(err, _req, res, _next) {
     });
   }
 
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body is too large (limit 1 MB). Send smaller batches.',
+      },
+    });
+  }
+
+  if (err?.type === 'charset.unsupported' || err?.type === 'encoding.unsupported') {
+    return res.status(415).json({
+      error: {
+        code: 'UNSUPPORTED_MEDIA_TYPE',
+        message: 'Unsupported request encoding. Send UTF-8 JSON.',
+      },
+    });
+  }
+
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({
       error: {

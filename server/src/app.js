@@ -8,16 +8,21 @@ import apiKeyRoutes from './routes/api-keys.js';
 import dashboardRoutes from './routes/dashboard.js';
 import ingestRoutes from './routes/ingest.js';
 import internalRoutes from './routes/internal.js';
+import publicRoutes from './routes/public.js';
 import itemRoutes from './routes/items.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 
 export function createApp() {
   const app = express();
-  const { clientUrl, clerkPublishableKey, clerkSecretKey } = getEnv();
+  const { clientUrl, clerkPublishableKey, clerkSecretKey, trustProxy } = getEnv();
   const allowedOrigins = clientUrl
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+  if (trustProxy !== undefined) {
+    app.set('trust proxy', trustProxy);
+  }
 
   app.use(helmet());
   app.use(
@@ -56,6 +61,7 @@ export function createApp() {
   app.use('/internal', internalRoutes);
   app.use('/v1/api-keys', apiKeyRoutes);
   app.use('/v1/ingest', ingestRoutes);
+  app.use('/v1', publicRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

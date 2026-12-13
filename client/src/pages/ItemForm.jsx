@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Lock } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Lock, PlugZap } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
 import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
 import Skeleton from '../components/Skeleton.jsx';
@@ -39,6 +39,7 @@ export default function ItemForm() {
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [apiExternalId, setApiExternalId] = useState(null);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -48,6 +49,7 @@ export default function ItemForm() {
         const res = await api.get(`/items/${id}`);
         if (!active) return;
         const item = res.data.item;
+        setApiExternalId(item.source === 'api' ? item.externalId || '' : null);
         setForm({
           name: item.name || '',
           type: item.type || 'ssl',
@@ -158,6 +160,23 @@ export default function ItemForm() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
+        {apiExternalId !== null && (
+          <div className="notice notice-info" role="note">
+            <PlugZap size={18} />
+            <span>
+              This item is managed by your pipeline through the Push API
+              {apiExternalId && (
+                <>
+                  {' '}
+                  (<code>{apiExternalId}</code>)
+                </>
+              )}
+              . Changes you save here are overwritten the next time it is pushed. Change it at the
+              source instead.
+            </span>
+          </div>
+        )}
+
         {error && (
           <div className="alert alert-error" role="alert">
             <AlertCircle size={18} />

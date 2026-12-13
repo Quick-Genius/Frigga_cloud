@@ -122,10 +122,9 @@ export async function runDaily({
       try {
         const previousStatus = item.status;
 
-        if (
-          item.type === 'ssl' &&
-          (item.source === 'auto' || (item.source === 'api' && !item.expiresAt))
-        ) {
+        // Every SSL item with a hostname is re-inspected daily, whoever created it. The live
+        // certificate is the source of truth; a CI push must never freeze an item on a stale date.
+        if (item.type === 'ssl' && (item.source === 'auto' || item.source === 'api')) {
           const sslOutcome = await checkSslItem(item, {
             userId: null,
             now,

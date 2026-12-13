@@ -43,7 +43,8 @@ describe('API keys + ingest', () => {
 
     expect(create.status).toBe(201);
     expect(create.body.key).toMatch(/^ew_live_[A-Za-z0-9_-]{43}$/);
-    expect(create.body.keyPrefix).toBe(create.body.key.slice(0, 8));
+    expect(create.body.keyPrefix).toBe(create.body.key.slice(0, 12));
+    expect(create.body.scopes).toEqual(['ingest']);
     expect(create.body.id).toBeTruthy();
     expect(create.body.keyHash).toBeUndefined();
 
@@ -56,7 +57,7 @@ describe('API keys + ingest', () => {
 
     expect(list.status).toBe(200);
     expect(list.body.keys).toHaveLength(1);
-    expect(list.body.keys[0].keyPrefix).toBe(create.body.key.slice(0, 8));
+    expect(list.body.keys[0].keyPrefix).toBe(create.body.key.slice(0, 12));
     expect(list.body.keys[0].name).toBe('CI prod');
     expect(list.body.keys[0].keyHash).toBeUndefined();
     expect(list.body.keys[0].key).toBeUndefined();
@@ -107,7 +108,7 @@ describe('API keys + ingest', () => {
     const events = await ItemEvent.find({}).sort({ createdAt: 1 }).lean();
     expect(events.some((e) => e.eventType === 'renewed')).toBe(true);
 
-    // Re-push same value -> unchanged (still an update write, not a duplicate)
+    // Re-push same value -> unchanged: no write, no history event, no duplicate
     const third = await request(app)
       .post('/v1/ingest/items')
       .set('Authorization', `Bearer ${key}`)
@@ -118,8 +119,16 @@ describe('API keys + ingest', () => {
         expiresAt: '2028-01-01T00:00:00.000Z',
       });
     expect(third.status).toBe(200);
-    expect(third.body.results[0].result).toBe('updated');
+    expect(third.body.results[0].result).toBe('unchanged');
+    expect(third.body.summary).toEqual({
+      received: 1,
+      created: 0,
+      updated: 0,
+      unchanged: 1,
+      failed: 0,
+    });
     expect(await Item.countDocuments({ externalId: 'dom-1' })).toBe(1);
+    expect(await ItemEvent.countDocuments({})).toBe(2); // created + renewed, nothing for the no-op
   });
 
   it('returns partial success for a mixed batch and 400 for oversized batch', async () => {
@@ -140,7 +149,15 @@ describe('API keys + ingest', () => {
         { name: 'No external', type: 'other', expiresAt: '2027-06-01T00:00:00.000Z' }, // missing externalId
       ]);
 
-    expect(mixed.status).toBe(200);
+    expect(mixed.status).toBe(207);
+    expect(mixed.body.summary).toEqual({
+      received: 3,
+      created: 1,
+      updated: 0,
+      unchanged: 0,
+      failed: 2,
+    });
+    expect(mixed.body.results.map((r) => r.index)).toEqual([0, 1, 2]);
     expect(mixed.body.results[0].result).toBe('created');
     expect(mixed.body.results[1].result).toBe('failed');
     expect(mixed.body.results[2].result).toBe('failed');
@@ -216,7 +233,8 @@ describe('API keys + ingest', () => {
       .post('/v1/api-keys')
       .set('Authorization', `Bearer ${tokenA}`)
       .send({ name: 'key-6' });
-    expect(sixth.status).toBe(400);
+    expect(sixth.status).toBe(409);
+    expect(sixth.body.error.code).toBe('QUOTA_EXCEEDED');
     expect(sixth.body.error.message).toMatch(/Maximum of 5/);
   });
 
@@ -269,7 +287,8 @@ describe('API keys + ingest', () => {
       .post('/v1/ingest/items')
       .set('X-API-Key', keyA)
       .send([{ externalId: 'ssl-bad', name: 'Bad SSL', type: 'ssl', hostname: 'localhost' }]);
-    expect(ssrf.status).toBe(200);
+    expect(ssrf.status).toBe(422); // every item in the batch failed
+    expect(ssrf.body.summary.failed).toBe(1);
     expect(ssrf.body.results[0].result).toBe('failed');
 
     const metadata = await request(app)
@@ -303,51 +322,61 @@ describe('API keys + ingest', () => {
     ]);
   });
 
-  it('throttles lastUsedAt updates to once per 60 seconds and supports owner-scoped revoke', async () => {
+  it('records lastUsedAt and usage stats per key, and supports owner-scoped revoke', async () => {
     await setupUsers();
 
     const create = await request(app)
       .post('/v1/api-keys')
       .set('Authorization', `Bearer ${tokenA}`)
-      .send({ name: 'Throttle key' });
+      .send({ name: 'Usage key' });
     const key = create.body.key;
     const keyId = create.body.id;
 
-    // First ingest sets lastUsedAt
-    const first = await request(app).post('/v1/ingest/items').set('X-API-Key', key).send({
-      externalId: 'throttle-1',
-      name: 'Throttle Item',
+    const entry = {
+      externalId: 'usage-1',
+      name: 'Usage Item',
       type: 'domain',
       expiresAt: '2027-06-01T00:00:00.000Z',
-    });
-    expect(first.status).toBe(200);
+    };
+    expect(
+      (await request(app).post('/v1/ingest/items').set('X-API-Key', key).send(entry)).status
+    ).toBe(200);
+    expect(
+      (await request(app).post('/v1/ingest/items').set('X-API-Key', key).send(entry)).status
+    ).toBe(200);
+    const bad = await request(app)
+      .post('/v1/ingest/items')
+      .set('X-API-Key', key)
+      .send({ name: 'no id' });
+    expect(bad.status).toBe(422);
 
-    const afterFirst = await ApiKey.findById(keyId).lean();
-    expect(afterFirst.lastUsedAt).toBeTruthy();
-    const firstUsedTs = new Date(afterFirst.lastUsedAt).getTime();
-
-    // Immediate second call within 60s should NOT overwrite lastUsedAt
-    await new Promise((r) => setTimeout(r, 25));
-    await request(app).post('/v1/ingest/items').set('X-API-Key', key).send({
-      externalId: 'throttle-1',
-      name: 'Throttle Item',
-      type: 'domain',
-      expiresAt: '2027-06-01T00:00:00.000Z',
+    const stored = await ApiKey.findById(keyId).lean();
+    expect(stored.lastUsedAt).toBeTruthy();
+    expect(stored.stats).toMatchObject({
+      requests: 3,
+      items: 3,
+      created: 1,
+      unchanged: 1,
+      failed: 1,
     });
-    const afterSecond = await ApiKey.findById(keyId).lean();
-    expect(new Date(afterSecond.lastUsedAt).getTime()).toBe(firstUsedTs);
+    expect(stored.lastError.message).toMatch(/externalId is required/);
 
-    // Move lastUsedAt older than 60s -> next call updates it
-    const staleDate = new Date(Date.now() - 120_000);
-    await ApiKey.updateOne({ _id: keyId }, { $set: { lastUsedAt: staleDate } });
-    await request(app).post('/v1/ingest/items').set('X-API-Key', key).send({
-      externalId: 'throttle-1',
-      name: 'Throttle Item',
-      type: 'domain',
-      expiresAt: '2027-06-01T00:00:00.000Z',
-    });
-    const afterStale = await ApiKey.findById(keyId).lean();
-    expect(new Date(afterStale.lastUsedAt).getTime()).toBeGreaterThan(staleDate.getTime());
+    const usage = await request(app)
+      .get(`/v1/api-keys/${keyId}/usage?days=7`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(usage.status).toBe(200);
+    expect(usage.body.series).toHaveLength(7);
+    expect(usage.body.totals).toMatchObject({ requests: 3, items: 3, created: 1, failed: 1 });
+    expect(usage.body.series.at(-1).requests).toBe(3);
+
+    const listed = await request(app).get('/v1/api-keys').set('Authorization', `Bearer ${tokenA}`);
+    expect(listed.body.keys[0].stats.requests).toBe(3);
+    expect(listed.body.keys[0].lastError.message).toMatch(/failed/);
+
+    const otherUsage = await request(app)
+      .get(`/v1/api-keys/${keyId}/usage`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(otherUsage.status).toBe(404);
 
     // User B cannot revoke User A's key (404)
     const crossRevoke = await request(app)
@@ -414,7 +443,7 @@ describe('API keys + ingest', () => {
         },
       ]);
 
-    expect(batch.status).toBe(200);
+    expect(batch.status).toBe(207); // 3 failed, 1 created
     expect(batch.body.results[0].result).toBe('failed');
     expect(batch.body.results[1].result).toBe('failed');
     expect(batch.body.results[2].result).toBe('failed');

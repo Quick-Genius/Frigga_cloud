@@ -33,3 +33,17 @@ export const THRESHOLDS = {
 export function thresholdsFor(criticality) {
   return THRESHOLDS[criticality] || THRESHOLDS.medium;
 }
+
+const SOURCE_LABELS = {
+  auto: 'Auto-checked',
+  api: 'Pushed via API',
+  manual: 'Manual entry',
+};
+
+export function sourceLabel(source) {
+  return SOURCE_LABELS[source] || SOURCE_LABELS.manual;
+}
+
+export function isApiManaged(item) {
+  return item?.source === 'api';
+}

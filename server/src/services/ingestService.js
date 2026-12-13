@@ -3,55 +3,68 @@ import { ItemEvent } from '../models/ItemEvent.js';
 import { getStatus } from './statusEngine.js';
 import { validateHostnameSyntax, validatePort } from './sslChecker.js';
 import { isValidOptionalHttpUrl } from '../utils/urlValidation.js';
+import { parseStrictIsoDate } from '../utils/isoDate.js';
 import { AppError } from '../utils/AppError.js';
 
-function isValidDateString(value) {
-  return typeof value === 'string' && value.trim().length > 0 && !Number.isNaN(Date.parse(value));
+export const MAX_BATCH = 50;
+// Items inside one batch are independent (grouped by externalId), so they are processed in parallel.
+const CONCURRENCY = 8;
+const MAX_WARNINGS_PER_ITEM = 5;
+
+export const KNOWN_FIELDS = new Set([
+  'externalId',
+  'name',
+  'type',
+  'expiresAt',
+  'criticality',
+  'notes',
+  'renewalUrl',
+  'hostname',
+  'port',
+]);
+
+const DATE_HELP =
+  'expiresAt must be an ISO-8601 date (YYYY-MM-DD) or a timestamp with a timezone (e.g. 2027-09-01T00:00:00Z)';
+
+function reject(path, message) {
+  throw new AppError(400, 'VALIDATION_ERROR', message, [{ path, message }]);
 }
 
+function shortName(name) {
+  const text = String(name);
+  return text.length > 40 ? `${text.slice(0, 39)}…` : text;
+}
+
+/**
+ * Validates one ingest entry and returns a normalized copy.
+ * `expiresAt`: Date when provided, otherwise undefined (meaning "leave the stored value alone").
+ * `warnings` lists non-fatal problems such as ignored (probably misspelled) fields.
+ */
 export function validateIngestEntry(entry) {
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Each ingest entry must be an object', [
-      { path: 'entry', message: 'Each ingest entry must be an object' },
-    ]);
+    reject('entry', 'Each ingest entry must be an object');
   }
+
   if (typeof entry.externalId !== 'string' || !entry.externalId.trim()) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'externalId is required', [
-      { path: 'externalId', message: 'externalId is required and must be a string' },
-    ]);
+    reject('externalId', 'externalId is required and must be a string');
   }
   if (entry.externalId.trim().length > 200) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'externalId must be 200 characters or fewer', [
-      { path: 'externalId', message: 'externalId must be 200 characters or fewer' },
-    ]);
+    reject('externalId', 'externalId must be 200 characters or fewer');
   }
   if (typeof entry.name !== 'string' || !entry.name.trim()) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'name is required', [
-      { path: 'name', message: 'name is required' },
-    ]);
+    reject('name', 'name is required');
   }
   if (entry.name.trim().length > 120) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'name must be 120 characters or fewer', [
-      { path: 'name', message: 'name must be 120 characters or fewer' },
-    ]);
+    reject('name', 'name must be 120 characters or fewer');
   }
   if (!ITEM_TYPES.includes(entry.type)) {
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'type must be ssl|domain|api_key|subscription|other',
-      [{ path: 'type', message: 'type must be ssl, domain, api_key, subscription, or other' }]
-    );
+    reject('type', 'type must be ssl, domain, api_key, subscription, or other');
   }
   if (entry.criticality !== undefined && !ITEM_CRITICALITIES.includes(entry.criticality)) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'criticality must be low|medium|high', [
-      { path: 'criticality', message: 'criticality must be low, medium, or high' },
-    ]);
+    reject('criticality', 'criticality must be low, medium, or high');
   }
   if (entry.notes !== undefined && (typeof entry.notes !== 'string' || entry.notes.length > 2000)) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'notes must be a string up to 2000 characters', [
-      { path: 'notes', message: 'notes must be a string up to 2000 characters' },
-    ]);
+    reject('notes', 'notes must be a string up to 2000 characters');
   }
   if (
     entry.renewalUrl !== undefined &&
@@ -59,140 +72,195 @@ export function validateIngestEntry(entry) {
       entry.renewalUrl.length > 500 ||
       !isValidOptionalHttpUrl(entry.renewalUrl.trim()))
   ) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'renewalUrl must be a valid HTTP or HTTPS URL', [
-      { path: 'renewalUrl', message: 'renewalUrl must be a valid HTTP or HTTPS URL' },
-    ]);
+    reject('renewalUrl', 'renewalUrl must be a valid HTTP or HTTPS URL');
   }
-  if (entry.type !== 'ssl') {
-    if (!isValidDateString(entry.expiresAt)) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'expiresAt is required for non-SSL items', [
-        { path: 'expiresAt', message: 'expiresAt is required for non-SSL items' },
-      ]);
+
+  const warnings = [];
+  const isSsl = entry.type === 'ssl';
+  const rawExpiry = entry.expiresAt;
+  const expiryProvided = rawExpiry !== undefined && rawExpiry !== null && rawExpiry !== '';
+
+  let expiresAt;
+  if (!isSsl) {
+    if (!expiryProvided) {
+      reject('expiresAt', 'expiresAt is required for non-SSL items');
     }
-  } else {
-    if (
-      entry.expiresAt !== undefined &&
-      entry.expiresAt !== null &&
-      entry.expiresAt !== '' &&
-      !isValidDateString(entry.expiresAt)
-    ) {
-      throw new AppError(
-        400,
-        'VALIDATION_ERROR',
-        'expiresAt must be a valid ISO date string when provided',
-        [{ path: 'expiresAt', message: 'expiresAt must be a valid ISO date string' }]
-      );
-    }
+    expiresAt = parseStrictIsoDate(rawExpiry);
+    if (!expiresAt) reject('expiresAt', DATE_HELP);
+  } else if (expiryProvided) {
+    expiresAt = parseStrictIsoDate(rawExpiry);
+    if (!expiresAt) reject('expiresAt', DATE_HELP);
+  } else if (rawExpiry !== undefined) {
+    // null / "" must never erase an expiry the daily TLS check already filled in.
+    warnings.push('expiresAt was empty and ignored; SSL expiry is read from the live certificate');
+  }
+
+  let hostname = '';
+  let port;
+  if (isSsl) {
     if (typeof entry.hostname !== 'string' || !entry.hostname.trim()) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'hostname is required for SSL items', [
-        { path: 'hostname', message: 'hostname is required for SSL items' },
-      ]);
+      reject('hostname', 'hostname is required for SSL items');
     }
-    validateHostnameSyntax(entry.hostname);
+    hostname = validateHostnameSyntax(entry.hostname);
     if (entry.port !== undefined && entry.port !== null) {
       if (typeof entry.port === 'boolean' || entry.port === '') {
         validatePort(0);
       }
-      validatePort(Number(entry.port));
+      port = validatePort(Number(entry.port));
+    }
+  } else if (entry.hostname !== undefined || entry.port !== undefined) {
+    warnings.push('hostname and port only apply to ssl items and were ignored');
+  }
+
+  for (const field of Object.keys(entry)) {
+    if (!KNOWN_FIELDS.has(field)) {
+      warnings.push(`unknown field "${shortName(field)}" was ignored`);
     }
   }
-  return entry;
+
+  return {
+    externalId: entry.externalId.trim(),
+    name: entry.name.trim(),
+    type: entry.type,
+    criticality: entry.criticality,
+    notes: entry.notes !== undefined ? entry.notes.trim() : undefined,
+    renewalUrl: entry.renewalUrl !== undefined ? entry.renewalUrl.trim() : undefined,
+    hostname,
+    port,
+    expiresAt,
+    warnings,
+  };
 }
 
-function failureResult(entry, message) {
+function failure(index, entry, message) {
   return {
+    index,
     externalId: typeof entry?.externalId === 'string' ? entry.externalId.trim() || null : null,
     result: 'failed',
     error: message,
   };
 }
 
-async function upsertEntry(entry, ownerId) {
-  const externalId = entry.externalId.trim();
-  const name = entry.name.trim();
+function timeOf(date) {
+  return date ? date.getTime() : null;
+}
 
-  // SSRF validation for ssl hostnames (reuse existing checker; no TLS connect during ingest)
-  let normalizedHost = '';
-  let normalizedPort = 443;
-  if (entry.type === 'ssl') {
-    normalizedHost = validateHostnameSyntax(entry.hostname);
-    normalizedPort =
-      entry.port !== undefined && entry.port !== null ? validatePort(Number(entry.port)) : 443;
+function dayKey(date) {
+  return date ? date.toISOString().slice(0, 10) : 'none';
+}
+
+function planUpdate(existing, v) {
+  const next = {
+    name: v.name,
+    type: v.type,
+    criticality: v.criticality ?? existing.criticality,
+    notes: v.notes ?? existing.notes,
+    renewalUrl: v.renewalUrl ?? existing.renewalUrl,
+    hostname: v.type === 'ssl' ? v.hostname : '',
+    port: v.type === 'ssl' ? (v.port ?? existing.port) : existing.port,
+    expiresAt: v.expiresAt !== undefined ? v.expiresAt : existing.expiresAt,
+    source: 'api',
+  };
+  const changed = [
+    'name',
+    'type',
+    'criticality',
+    'notes',
+    'renewalUrl',
+    'hostname',
+    'port',
+    'source',
+  ].filter((field) => existing[field] !== next[field]);
+  if (timeOf(existing.expiresAt) !== timeOf(next.expiresAt)) {
+    changed.push('expiresAt');
+  }
+  return { next, changed };
+}
+
+async function updateExisting(existing, v, ownerId, events, now) {
+  const warnings = [...v.warnings];
+  const { next, changed } = planUpdate(existing, v);
+
+  if (changed.length === 0) {
+    return { result: 'unchanged', id: existing._id.toString(), warnings, doc: existing };
   }
 
-  // Upsert by (owner, externalId)
-  const existing = await Item.findOne({ owner: ownerId, externalId });
-
-  const now = new Date();
-  const hasExpiresAt =
-    entry.expiresAt !== undefined && entry.expiresAt !== null && entry.expiresAt !== '';
-  const expiresAt = hasExpiresAt ? new Date(entry.expiresAt) : null;
-
-  if (existing) {
-    // Update existing item
-    const prevExpiresAt = existing.expiresAt ? existing.expiresAt.getTime() : null;
-    const prevStatus = existing.status;
-    const isRenewal =
-      prevExpiresAt !== null && expiresAt !== null && expiresAt.getTime() > prevExpiresAt;
-
-    existing.name = name;
-    existing.type = entry.type;
-    existing.source = 'api';
-    existing.criticality = entry.criticality || existing.criticality;
-    if (entry.notes !== undefined) {
-      existing.notes = entry.notes.trim();
-    }
-    if (entry.renewalUrl !== undefined) {
-      existing.renewalUrl = entry.renewalUrl.trim();
-    }
-    existing.hostname = entry.type === 'ssl' ? normalizedHost : '';
-    existing.port = entry.type === 'ssl' ? normalizedPort : existing.port;
-    if (entry.expiresAt !== undefined) {
-      existing.expiresAt = expiresAt;
-    }
-    if (isRenewal) {
-      existing.lastNotifiedMilestone = null;
-      existing.lastCheckError = null;
-    }
-
-    // Recompute status from current expiresAt/criticality
-    existing.status = existing.expiresAt
-      ? getStatus(existing.expiresAt, existing.criticality, now)
-      : 'Unknown';
-    await existing.save();
-
-    // Log ItemEvent: 'renewed' if expiresAt moved forward, else 'updated'
-    await ItemEvent.create({
-      item: existing._id,
-      user: ownerId,
-      eventType: isRenewal ? 'renewed' : 'updated',
-      previousStatus: prevStatus,
-      newStatus: existing.status,
-      metadata: { source: 'ingest', updatedFields: Object.keys(entry) },
-    });
-
-    return { externalId, result: 'updated', id: existing._id.toString() };
+  const previousStatus = existing.status;
+  const previousExpiresAt = existing.expiresAt;
+  if (changed.includes('type')) {
+    warnings.push(`type changed from ${existing.type} to ${next.type}`);
   }
 
-  // Create new
-  const status = expiresAt ? getStatus(expiresAt, entry.criticality || 'medium', now) : 'Unknown';
+  for (const field of changed) {
+    existing[field] = next[field];
+  }
+
+  const isRenewal =
+    previousExpiresAt !== null &&
+    next.expiresAt !== null &&
+    next.expiresAt.getTime() > previousExpiresAt.getTime();
+  const movedEarlier =
+    previousExpiresAt !== null &&
+    next.expiresAt !== null &&
+    next.expiresAt.getTime() < previousExpiresAt.getTime();
+
+  if (isRenewal) {
+    existing.lastNotifiedMilestone = null;
+    existing.lastCheckError = null;
+  }
+  if (movedEarlier) {
+    warnings.push(
+      `expiresAt moved earlier (${dayKey(previousExpiresAt)} → ${dayKey(next.expiresAt)}); check the pipeline is not pushing stale data`
+    );
+  }
+
+  existing.status = existing.expiresAt
+    ? getStatus(existing.expiresAt, existing.criticality, now)
+    : 'Unknown';
+  await existing.save();
+
+  events.push({
+    item: existing._id,
+    user: ownerId,
+    eventType: isRenewal ? 'renewed' : 'updated',
+    previousStatus,
+    newStatus: existing.status,
+    metadata: {
+      source: 'ingest',
+      changedFields: changed,
+      ...(isRenewal || movedEarlier
+        ? {
+            previousExpiresAt: previousExpiresAt ? previousExpiresAt.toISOString() : null,
+            newExpiresAt: next.expiresAt ? next.expiresAt.toISOString() : null,
+          }
+        : {}),
+    },
+  });
+
+  return { result: 'updated', id: existing._id.toString(), warnings, doc: existing };
+}
+
+async function createNew(v, ownerId, events, now) {
+  const expiresAt = v.expiresAt ?? null;
+  const criticality = v.criticality || 'medium';
+  const status = expiresAt ? getStatus(expiresAt, criticality, now) : 'Unknown';
 
   const item = await Item.create({
-    name,
-    type: entry.type,
-    externalId,
+    name: v.name,
+    type: v.type,
+    externalId: v.externalId,
     expiresAt,
     source: 'api',
-    criticality: entry.criticality || 'medium',
+    criticality,
     owner: ownerId,
-    notes: entry.notes !== undefined ? entry.notes.trim() : '',
-    renewalUrl: entry.renewalUrl !== undefined ? entry.renewalUrl.trim() : '',
-    hostname: entry.type === 'ssl' ? normalizedHost : '',
-    port: entry.type === 'ssl' ? normalizedPort : 443,
+    notes: v.notes ?? '',
+    renewalUrl: v.renewalUrl ?? '',
+    hostname: v.hostname,
+    port: v.port ?? 443,
     status,
   });
 
-  await ItemEvent.create({
+  events.push({
     item: item._id,
     user: ownerId,
     eventType: 'created',
@@ -201,26 +269,141 @@ async function upsertEntry(entry, ownerId) {
     metadata: { source: 'ingest' },
   });
 
-  return { externalId, result: 'created', id: item._id.toString() };
+  return { result: 'created', id: item._id.toString(), warnings: [...v.warnings], doc: item };
 }
 
-export async function ingestItems(entries, ownerId) {
-  // Validate every entry's shape first; collect failures per entry
-  // Then process entries one by one; one bad entry does not fail the batch
-  const results = [];
-
-  for (const entry of entries) {
+/** Upserts one validated entry. A concurrent writer winning the create race is handled by retrying as an update. */
+async function upsertEntry(v, ownerId, current, events, now) {
+  let doc = current;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      // Strict validation first
-      validateIngestEntry(entry);
-
-      const result = await upsertEntry(entry, ownerId);
-      results.push(result);
+      return doc
+        ? await updateExisting(doc, v, ownerId, events, now)
+        : await createNew(v, ownerId, events, now);
     } catch (err) {
-      // Partial success: one bad entry doesn't fail the whole batch
-      results.push(failureResult(entry, err.message));
+      if (err?.code === 11000 && !doc) {
+        doc = await Item.findOne({ owner: ownerId, externalId: v.externalId });
+        if (doc) continue;
+      }
+      throw err;
+    }
+  }
+  throw new AppError(
+    409,
+    'CONFLICT',
+    'Could not save this item because of a concurrent update; retry'
+  );
+}
+
+function publicError(err) {
+  if (err instanceof AppError) return err.message;
+  if (err?.name === 'ValidationError') return 'Item failed database validation';
+  // Anything else is ours to debug, not the client's to read (no driver/collection/index details).
+  if (process.env.NODE_ENV !== 'test') {
+    console.error('Ingest item failed:', err);
+  }
+  return 'Internal error while saving this item';
+}
+
+async function runPool(tasks, limit) {
+  let cursor = 0;
+  async function worker() {
+    while (cursor < tasks.length) {
+      const mine = cursor;
+      cursor += 1;
+      await tasks[mine]();
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+}
+
+export function summarize(results) {
+  const summary = { received: results.length, created: 0, updated: 0, unchanged: 0, failed: 0 };
+  for (const r of results) {
+    summary[r.result] += 1;
+  }
+  return summary;
+}
+
+/**
+ * Processes a batch. One bad entry never fails the others. Entries sharing an externalId run in order
+ * (create, then update); different externalIds run in parallel. Results keep the input order and carry `index`.
+ */
+export async function ingestItems(entries, ownerId, { maxItems, now = new Date() } = {}) {
+  const results = new Array(entries.length);
+  const valid = [];
+
+  entries.forEach((entry, index) => {
+    try {
+      valid.push({ index, v: validateIngestEntry(entry) });
+    } catch (err) {
+      results[index] = failure(index, entry, err.message);
+    }
+  });
+
+  if (valid.length > 0) {
+    const ids = [...new Set(valid.map(({ v }) => v.externalId))];
+    const existingDocs = await Item.find({ owner: ownerId, externalId: { $in: ids } });
+    const byExternalId = new Map(existingDocs.map((doc) => [doc.externalId, doc]));
+
+    // Account-wide item quota: decided up front so parallel workers cannot overshoot it.
+    const quotaDenied = new Set();
+    const toCreate = ids.filter((id) => !byExternalId.has(id));
+    if (maxItems && toCreate.length > 0) {
+      const used = await Item.countDocuments({ owner: ownerId });
+      let remaining = Math.max(0, maxItems - used);
+      for (const id of toCreate) {
+        if (remaining > 0) remaining -= 1;
+        else quotaDenied.add(id);
+      }
+    }
+
+    const groups = new Map();
+    for (const item of valid) {
+      if (!groups.has(item.v.externalId)) groups.set(item.v.externalId, []);
+      groups.get(item.v.externalId).push(item);
+    }
+
+    const events = [];
+    const tasks = [...groups.entries()].map(([externalId, group]) => async () => {
+      let current = byExternalId.get(externalId) || null;
+      for (const { index, v } of group) {
+        if (!current && quotaDenied.has(externalId)) {
+          results[index] = failure(
+            index,
+            { externalId },
+            `Item quota reached (${maxItems} items per account). Delete unused items or contact support.`
+          );
+          continue;
+        }
+        try {
+          const outcome = await upsertEntry(v, ownerId, current, events, now);
+          current = outcome.doc;
+          const { warnings, doc: _doc, ...rest } = outcome;
+          results[index] = {
+            index,
+            externalId,
+            ...rest,
+            ...(warnings.length > 0 ? { warnings: warnings.slice(0, MAX_WARNINGS_PER_ITEM) } : {}),
+          };
+        } catch (err) {
+          results[index] = failure(index, { externalId }, publicError(err));
+        }
+      }
+    });
+
+    await runPool(tasks, CONCURRENCY);
+
+    if (events.length > 0) {
+      try {
+        await ItemEvent.insertMany(events, { ordered: false });
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') {
+          console.error('Failed to record ingest events:', err);
+        }
+      }
     }
   }
 
-  return results;
+  return { results, summary: summarize(results) };
 }

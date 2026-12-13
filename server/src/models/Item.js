@@ -101,10 +101,13 @@ itemSchema.index({ expiresAt: 1 });
 // Serves daily job scans for auto-checked SSL items
 itemSchema.index({ source: 1 });
 
-// Serves ingest idempotency: upsert by (owner, externalId) prevents duplicate items on CI retry
+// Serves ingest idempotency: upsert by (owner, externalId) prevents duplicate items on CI retry.
+// NOTE: MongoDB partial indexes do not support $ne/$not, so the earlier `$ne: ''` version failed
+// to build and silently left the collection WITHOUT a unique index. `$gt: ''` is supported and
+// matches every non-empty string, so manually created items (externalId '') stay unconstrained.
 itemSchema.index(
   { owner: 1, externalId: 1 },
-  { unique: true, partialFilterExpression: { externalId: { $exists: true, $ne: '' } } }
+  { unique: true, partialFilterExpression: { externalId: { $gt: '' } } }
 );
 
 export const Item = mongoose.model('Item', itemSchema);

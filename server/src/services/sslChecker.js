@@ -202,7 +202,8 @@ export function validateHostnameSyntax(hostname) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Hostname is required');
   }
 
-  const normalized = hostname.trim().toLowerCase();
+  // "example.com." and "example.com" are the same host; "localhost." must not dodge the blocklist.
+  const normalized = hostname.trim().toLowerCase().replace(/\.$/, '');
   if (!normalized || normalized.length > 253 || /[\s/\\:@]/.test(normalized)) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Invalid hostname format');
   }
@@ -214,8 +215,25 @@ export function validateHostnameSyntax(hostname) {
     throw new AppError(400, 'SSRF_BLOCKED', `Target hostname "${normalized}" is not allowed`);
   }
 
-  if (net.isIP(normalized) !== 0 && isBlockedIp(normalized)) {
-    throw new AppError(400, 'SSRF_BLOCKED', `Target IP "${normalized}" is in a blocked range`);
+  if (net.isIP(normalized) !== 0) {
+    if (isBlockedIp(normalized)) {
+      throw new AppError(400, 'SSRF_BLOCKED', `Target IP "${normalized}" is in a blocked range`);
+    }
+    return normalized;
+  }
+
+  // Not a canonical IP, so it must be a real, fully qualified domain name. This rejects the
+  // alternative IP spellings (2130706433, 0x7f000001, 127.1, 0177.0.0.1) and single-label
+  // names that would resolve through an internal DNS search domain.
+  const labels = normalized.split('.');
+  const labelOk = (label) =>
+    /^[\p{L}\p{N}_]([\p{L}\p{N}_-]{0,61}[\p{L}\p{N}_])?$/u.test(label) && label.length <= 63;
+  if (labels.length < 2 || !labels.every(labelOk) || !/\p{L}/u.test(labels[labels.length - 1])) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Hostname must be a fully qualified domain name (for example api.example.com) or an IPv4 address'
+    );
   }
 
   return normalized;
@@ -365,7 +383,10 @@ export async function checkSslItem(
 
     const previousExpiresAt = item.expiresAt ? item.expiresAt.getTime() : null;
     item.expiresAt = result.expiresAt;
-    item.source = 'auto';
+    // Provenance stays "api" for pipeline-managed items; only untagged items become "auto".
+    if (item.source !== 'api') {
+      item.source = 'auto';
+    }
     item.lastCheckedAt = now;
     item.lastCheckError = null;
     if (previousExpiresAt === null || result.expiresAt.getTime() > previousExpiresAt) {
