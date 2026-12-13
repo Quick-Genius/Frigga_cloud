@@ -6,8 +6,21 @@ import { AuthProvider } from '../../src/context/AuthContext.jsx';
 import Settings from '../../src/pages/Settings.jsx';
 import { api } from '../../src/services/api.js';
 
+vi.mock('@clerk/clerk-react', () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    getToken: vi.fn().mockResolvedValue('clerk-jwt-123'),
+    signOut: vi.fn(),
+  }),
+  useUser: () => ({
+    user: { primaryEmailAddress: { emailAddress: 'owner@example.com' } },
+  }),
+}));
+
 vi.mock('../../src/services/api.js', () => ({
   TOKEN_STORAGE_KEY: 'expirywatch_token',
+  setTokenGetter: vi.fn(),
   api: {
     get: vi.fn(),
     post: vi.fn(),
@@ -21,7 +34,6 @@ vi.mock('../../src/services/api.js', () => ({
 describe('Settings page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.setItem('expirywatch_token', 'jwt-123');
     api.get.mockResolvedValue({
       data: {
         user: {

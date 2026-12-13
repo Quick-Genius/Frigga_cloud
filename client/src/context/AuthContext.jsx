@@ -1,64 +1,59 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, TOKEN_STORAGE_KEY } from '../services/api.js';
+import { useAuth as useClerkAuth, useUser as useClerkUser } from '@clerk/clerk-react';
+import { api, setTokenGetter, TOKEN_STORAGE_KEY } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const { isLoaded, isSignedIn, getToken, signOut } = useClerkAuth();
+  const { user: clerkUser } = useClerkUser();
+
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
-  const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
+  const [profileLoading, setProfileLoading] = useState(true);
 
-  const persistSession = useCallback((nextToken, nextUser) => {
-    localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
-    setToken(nextToken);
-    setUser(nextUser);
-  }, []);
-
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-    setToken(null);
-    setUser(null);
-  }, []);
+  useEffect(() => {
+    setTokenGetter(() => getToken());
+    return () => setTokenGetter(null);
+  }, [getToken]);
 
   const refreshUser = useCallback(async () => {
-    const activeToken = localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!activeToken) {
-      setLoading(false);
+    if (!isLoaded) {
       return null;
     }
+    if (!isSignedIn) {
+      setUser(null);
+      setProfileLoading(false);
+      return null;
+    }
+
+    setProfileLoading(true);
     try {
       const res = await api.get('/auth/me');
       setUser(res.data.user);
       return res.data.user;
     } catch {
-      logout();
+      const fallbackEmail = clerkUser?.primaryEmailAddress?.emailAddress || '';
+      if (fallbackEmail) {
+        const fallbackUser = { email: fallbackEmail, role: 'member' };
+        setUser(fallbackUser);
+        return fallbackUser;
+      }
+      setUser(null);
       return null;
     } finally {
-      setLoading(false);
+      setProfileLoading(false);
     }
-  }, [logout]);
+  }, [isLoaded, isSignedIn, clerkUser]);
 
   useEffect(() => {
     refreshUser();
   }, [refreshUser]);
 
-  const login = useCallback(
-    async (email, password) => {
-      const res = await api.post('/auth/login', { email, password });
-      persistSession(res.data.token, res.data.user);
-      return res.data.user;
-    },
-    [persistSession]
-  );
-
-  const register = useCallback(
-    async ({ email, password, webhookUrl }) => {
-      const res = await api.post('/auth/register', { email, password, webhookUrl });
-      persistSession(res.data.token, res.data.user);
-      return res.data.user;
-    },
-    [persistSession]
-  );
+  const logout = useCallback(async () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setUser(null);
+    await signOut();
+  }, [signOut]);
 
   const updateProfile = useCallback(async (updates) => {
     const res = await api.patch('/auth/me', updates);
@@ -66,15 +61,21 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }, []);
 
+  const effectiveUser =
+    user ||
+    (isSignedIn && clerkUser
+      ? {
+          email: clerkUser.primaryEmailAddress?.emailAddress || '',
+          role: 'member',
+        }
+      : null);
+
   return (
     <AuthContext.Provider
       value={{
-        user,
-        token,
-        loading,
-        isAuthenticated: Boolean(user && token),
-        login,
-        register,
+        user: effectiveUser,
+        loading: !isLoaded || (isSignedIn && profileLoading && !effectiveUser),
+        isAuthenticated: Boolean(isLoaded && isSignedIn),
         logout,
         refreshUser,
         updateProfile,

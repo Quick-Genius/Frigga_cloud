@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { clerkClient } from '@clerk/express';
 import { User } from '../models/User.js';
 import { getEnv } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
@@ -32,6 +33,37 @@ export function verifyToken(token) {
   return jwt.verify(token, jwtSecret);
 }
 
+export async function findOrProvisionClerkUser(clerkId, clerkApi = clerkClient) {
+  const existingByClerk = await User.findOne({ clerkId }).select('-passwordHash');
+  if (existingByClerk) {
+    return existingByClerk;
+  }
+
+  const clerkUser = await clerkApi.users.getUser(clerkId);
+  const primaryEmailObj =
+    clerkUser.emailAddresses?.find((e) => e.id === clerkUser.primaryEmailAddressId) ||
+    clerkUser.emailAddresses?.[0];
+
+  const email = primaryEmailObj?.emailAddress?.trim().toLowerCase();
+  if (!email) {
+    throw new AppError(401, 'UNAUTHORIZED', 'Clerk user does not have a verified email address');
+  }
+
+  const existingByEmail = await User.findOne({ email }).select('-passwordHash');
+  if (existingByEmail) {
+    existingByEmail.clerkId = clerkId;
+    await existingByEmail.save();
+    return existingByEmail;
+  }
+
+  return User.create({
+    clerkId,
+    email,
+    role: 'member',
+    notifications: { email: true, webhook: false },
+  });
+}
+
 export async function registerUser({ email, password, webhookUrl = '', notifications }) {
   const normalizedEmail = email.trim().toLowerCase();
   const existing = await User.findOne({ email: normalizedEmail }).lean();
@@ -55,7 +87,7 @@ export async function registerUser({ email, password, webhookUrl = '', notificat
 export async function loginUser({ email, password }) {
   const normalizedEmail = email.trim().toLowerCase();
   const user = await User.findOne({ email: normalizedEmail });
-  if (!user) {
+  if (!user || !user.passwordHash) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
   }
 

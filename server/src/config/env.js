@@ -9,6 +9,10 @@ const serverEnvPath = path.resolve(__dirname, '../../.env');
 dotenv.config({ path: rootEnvPath });
 dotenv.config({ path: serverEnvPath, override: false });
 
+if (!process.env.CLERK_PUBLISHABLE_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
+  process.env.CLERK_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+}
+
 const REQUIRED_IN_RUNTIME = ['MONGO_URI', 'JWT_SECRET', 'JOB_SECRET'];
 
 export function validateEnv(overrides = process.env) {
@@ -29,5 +33,8 @@ export function getEnv() {
     jobSecret: process.env.JOB_SECRET || '',
     resendApiKey: process.env.RESEND_API_KEY || '',
     resendFrom: process.env.RESEND_FROM || 'ExpiryWatch <onboarding@resend.dev>',
+    clerkPublishableKey:
+      process.env.CLERK_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || '',
+    clerkSecretKey: process.env.CLERK_SECRET_KEY || '',
   };
 }

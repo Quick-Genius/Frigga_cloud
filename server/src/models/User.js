@@ -2,6 +2,12 @@ import mongoose from 'mongoose';
 
 const userSchema = new mongoose.Schema(
   {
+    clerkId: {
+      type: String,
+      unique: true,
+      sparse: true, // Maps Clerk users 1:1 while allowing local/seeded users without clerkId
+      trim: true,
+    },
     email: {
       type: String,
       required: true,
@@ -11,7 +17,8 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
     role: {
       type: String,

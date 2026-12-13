@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { clerkMiddleware } from '@clerk/express';
 import { getEnv } from './config/env.js';
 import authRoutes from './routes/auth.js';
 import dashboardRoutes from './routes/dashboard.js';
@@ -10,7 +11,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.js';
 
 export function createApp() {
   const app = express();
-  const { clientUrl } = getEnv();
+  const { clientUrl, clerkPublishableKey, clerkSecretKey } = getEnv();
   const allowedOrigins = clientUrl
     .split(',')
     .map((origin) => origin.trim())
@@ -29,6 +30,15 @@ export function createApp() {
     })
   );
   app.use(express.json({ limit: '1mb' }));
+
+  if (clerkPublishableKey && clerkSecretKey) {
+    app.use(
+      clerkMiddleware({
+        publishableKey: clerkPublishableKey,
+        secretKey: clerkSecretKey,
+      })
+    );
+  }
 
   app.get('/health', (_req, res) => {
     res.status(200).json({

@@ -84,7 +84,7 @@ flowchart LR
 | `GET`    | `/items`                         | JWT              | Paginated, filtered, searched, sorted list (owner-scoped; admin sees all) |
 | `POST`   | `/items`                         | JWT              | Create item (`ssl` requires `hostname`; non-SSL requires `expiresAt`)     |
 | `GET`    | `/items/:id`                     | JWT              | Get item details + latest 50 `ItemEvent` history rows (404 if not owner)  |
-| `PUT`    | `/items/:id`                       | JWT              | Update item; forward `expiresAt` logs `renewed` and resets milestones     |
+| `PUT`    | `/items/:id`                     | JWT              | Update item; forward `expiresAt` logs `renewed` and resets milestones     |
 | `DELETE` | `/items/:id`                     | JWT              | Delete item and cascade-delete its `ItemEvent` history                    |
 | `POST`   | `/items/:id/check-now`           | JWT + Rate Limit | Run SSRF-guarded live TLS certificate check for an SSL item               |
 | `POST`   | `/internal/jobs/daily-run`       | `X-JOB-SECRET`   | Cron endpoint guarded by `crypto.timingSafeEqual`                         |
