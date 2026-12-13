@@ -74,29 +74,49 @@ export default function Dashboard() {
   const upcomingGroups = stats?.upcomingGroups || {};
 
   const kpiCards = [
-    { label: 'Total Tracked', value: total, color: 'var(--ink)', icon: Layers },
-    { label: 'Expired', value: counts.Expired ?? 0, color: 'var(--danger)', icon: ShieldAlert },
+    { label: 'Total Tracked', value: total, color: 'var(--ink)', icon: Layers, to: '/items' },
+    {
+      label: 'Expired',
+      value: counts.Expired ?? 0,
+      color: 'var(--danger)',
+      icon: ShieldAlert,
+      to: '/items?status=Expired',
+    },
     {
       label: 'Critical',
       value: counts.Critical ?? 0,
       color: 'var(--critical)',
       icon: AlertTriangle,
+      to: '/items?status=Critical',
     },
     {
       label: 'Expiring soon',
       value: counts['Expiring soon'] ?? 0,
       color: 'var(--warning)',
       icon: Clock,
+      to: '/items?status=Expiring+soon',
     },
-    { label: 'OK', value: okCount, color: 'var(--success)', icon: CheckCircle2 },
-    { label: 'Unknown', value: counts.Unknown ?? 0, color: 'var(--unknown)', icon: HelpCircle },
+    {
+      label: 'OK',
+      value: okCount,
+      color: 'var(--success)',
+      icon: CheckCircle2,
+      to: '/items?status=OK',
+    },
+    {
+      label: 'Unknown',
+      value: counts.Unknown ?? 0,
+      color: 'var(--unknown)',
+      icon: HelpCircle,
+      to: '/items?status=Unknown',
+    },
   ];
 
   const barSegments = [
-    { count: okCount, color: '#16a34a' },
-    { count: counts['Expiring soon'] ?? 0, color: '#d97706' },
-    { count: counts.Critical ?? 0, color: '#ea580c' },
-    { count: counts.Expired ?? 0, color: '#dc2626' },
+    { count: okCount, color: '#10b981' },
+    { count: counts['Expiring soon'] ?? 0, color: '#f59e0b' },
+    { count: counts.Critical ?? 0, color: '#f97316' },
+    { count: counts.Expired ?? 0, color: '#ef4444' },
     { count: counts.Unknown ?? 0, color: '#94a3b8' },
   ].filter((seg) => seg.count > 0);
 
@@ -137,7 +157,10 @@ export default function Dashboard() {
               {okCount} of {total} assets within safe renewal window
             </span>
           </div>
-          <span className="tabular" style={{ fontWeight: 700, fontSize: '1.05rem' }}>
+          <span
+            className="tabular"
+            style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--success)' }}
+          >
             {healthyPct}% healthy
           </span>
         </div>
@@ -158,7 +181,7 @@ export default function Dashboard() {
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
-            <div key={card.label} className="stat-card">
+            <Link key={card.label} to={card.to} className="stat-card">
               <div className="stat-label">
                 <span>{card.label}</span>
                 <Icon size={15} style={{ color: card.color, opacity: 0.85 }} />
@@ -166,7 +189,7 @@ export default function Dashboard() {
               <div className="stat-value" style={{ color: card.color }}>
                 {card.value}
               </div>
-            </div>
+            </Link>
           );
         })}
       </section>

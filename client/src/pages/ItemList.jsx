@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Edit, Plus, Search, ShieldOff, Trash2 } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
 import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
@@ -11,16 +11,17 @@ const TYPE_OPTIONS = ['ssl', 'domain', 'api_key', 'subscription', 'other'];
 const CRITICALITY_OPTIONS = ['low', 'medium', 'high'];
 
 export default function ItemList() {
+  const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
-  const [filters, setFilters] = useState({
-    search: '',
-    status: '',
-    type: '',
-    criticality: '',
+  const [filters, setFilters] = useState(() => ({
+    search: searchParams.get('search') || '',
+    status: searchParams.get('status') || '',
+    type: searchParams.get('type') || '',
+    criticality: searchParams.get('criticality') || '',
     sort: 'expiresAt',
     page: 1,
-  });
+  }));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 

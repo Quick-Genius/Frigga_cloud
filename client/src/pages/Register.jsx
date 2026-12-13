@@ -117,7 +117,7 @@ export default function Register() {
           <button
             type="submit"
             className="btn btn-primary btn-lg"
-            style={{ height: 48, borderRadius: 12, marginTop: '0.25rem' }}
+            style={{ height: 48, marginTop: '0.25rem' }}
             disabled={submitting}
           >
             {submitting ? 'Creating account...' : 'Create Account'}

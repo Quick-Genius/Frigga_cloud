@@ -47,7 +47,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="card" style={{ maxWidth: 640 }}>
+      <div className="card" style={{ maxWidth: 660 }}>
         {savedMessage && (
           <div className="alert-success" role="status">
             <CheckCircle2 size={17} />
@@ -65,7 +65,12 @@ export default function Settings() {
         <form onSubmit={handleSubmit} className="form-grid" noValidate>
           <div
             className="meta-tile"
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '1rem',
+            }}
           >
             <div>
               <div style={{ fontWeight: 600 }}>Email Digests (Resend)</div>
@@ -73,19 +78,26 @@ export default function Settings() {
                 Receive one grouped daily summary at {user?.email}
               </div>
             </div>
-            <input
-              id="pref-email"
-              aria-label="Enable email digests"
-              type="checkbox"
-              checked={emailEnabled}
-              onChange={(e) => setEmailEnabled(e.target.checked)}
-              style={{ width: 18, height: 18 }}
-            />
+            <label className="toggle-switch">
+              <input
+                id="pref-email"
+                aria-label="Enable email digests"
+                type="checkbox"
+                checked={emailEnabled}
+                onChange={(e) => setEmailEnabled(e.target.checked)}
+              />
+              <span className="toggle-slider" />
+            </label>
           </div>
 
           <div
             className="meta-tile"
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '1rem',
+            }}
           >
             <div>
               <div style={{ fontWeight: 600 }}>Slack / Discord Webhook</div>
@@ -93,14 +105,16 @@ export default function Settings() {
                 Post daily digest updates to a verified HTTPS Slack or Discord webhook
               </div>
             </div>
-            <input
-              id="pref-webhook"
-              aria-label="Enable webhook notifications"
-              type="checkbox"
-              checked={webhookEnabled}
-              onChange={(e) => setWebhookEnabled(e.target.checked)}
-              style={{ width: 18, height: 18 }}
-            />
+            <label className="toggle-switch">
+              <input
+                id="pref-webhook"
+                aria-label="Enable webhook notifications"
+                type="checkbox"
+                checked={webhookEnabled}
+                onChange={(e) => setWebhookEnabled(e.target.checked)}
+              />
+              <span className="toggle-slider" />
+            </label>
           </div>
 
           <div className="field">
