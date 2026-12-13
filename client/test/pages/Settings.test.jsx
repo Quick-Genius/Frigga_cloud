@@ -57,7 +57,7 @@ describe('Settings page', () => {
     expect(await screen.findByText(/owner@example.com/i)).toBeInTheDocument();
     expect(screen.getByText('Coming soon')).toBeInTheDocument();
     expect(screen.getByText('Slack / Discord Webhook')).toBeInTheDocument();
-    expect(screen.getByLabelText(/notification delivery email/i)).toHaveValue('owner@example.com');
+    expect(screen.queryByLabelText(/new notification delivery email/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('radio', { name: /weekly/i }));
     await user.click(screen.getByRole('button', { name: /save preferences/i }));
@@ -70,7 +70,7 @@ describe('Settings page', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Notification preferences saved.');
   });
 
-  it('saves a custom notification email and sends a test email via POST /auth/me/test-email', async () => {
+  it('asks before revealing the delivery email input, saves the new email, and sends a test mail to it', async () => {
     const user = userEvent.setup();
     api.patch.mockResolvedValue({
       data: {
@@ -101,20 +101,18 @@ describe('Settings page', () => {
     );
 
     await screen.findByText(/owner@example\.com/i);
-    const emailInput = screen.getByLabelText(/notification delivery email/i);
-    expect(emailInput).toHaveValue('owner@example.com');
+    expect(screen.queryByLabelText(/new notification delivery email/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /change email/i }));
+    expect(screen.getByText(/change notification delivery email\?/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/new notification delivery email/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /yes, change email/i }));
+    const emailInput = screen.getByLabelText(/new notification delivery email/i);
     await user.clear(emailInput);
     await user.type(emailInput, 'oncall@company.com');
+    await user.click(screen.getByRole('button', { name: /^set email$/i }));
 
-    await user.click(screen.getByRole('button', { name: /send test email/i }));
-    await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('/auth/me/test-email', {
-        email: 'oncall@company.com',
-      });
-    });
-    expect(await screen.findByText(/test email sent to oncall@company\.com/i)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /save preferences/i }));
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith('/auth/me', {
         notifications: {
@@ -125,5 +123,14 @@ describe('Settings page', () => {
         },
       });
     });
+    expect(screen.queryByLabelText(/new notification delivery email/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /send test email/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/auth/me/test-email', {
+        email: 'oncall@company.com',
+      });
+    });
+    expect(await screen.findByText(/test email sent to oncall@company\.com/i)).toBeInTheDocument();
   });
 });
