@@ -8,12 +8,16 @@ import { describeAuthError } from '../hooks/useFinishSignIn.js';
 
 export default function SsoComplete() {
   const { isLoaded, isSignedIn, getToken } = useClerkAuth();
-  const { loginWithClerk } = useAuth();
+  const { isAuthenticated, loginWithClerk } = useAuth();
   const navigate = useNavigate();
   const started = useRef(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/items', { replace: true });
+      return;
+    }
     if (!isLoaded || started.current) return;
 
     if (!isSignedIn) {
@@ -35,7 +39,7 @@ export default function SsoComplete() {
         setError(describeAuthError(err, 'Unable to complete Google sign-in'));
       }
     })();
-  }, [isLoaded, isSignedIn, getToken, loginWithClerk, navigate]);
+  }, [isAuthenticated, isLoaded, isSignedIn, getToken, loginWithClerk, navigate]);
 
   return (
     <AuthShell solo>

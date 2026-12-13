@@ -123,4 +123,15 @@ describe('Register (Clerk-backed)', () => {
     expect(await screen.findByText('Items Landing')).toBeInTheDocument();
     expect(localStorage.getItem('expirywatch_token')).toBe('app-jwt-456');
   });
+
+  it('redirects already-authenticated users straight into /items', async () => {
+    localStorage.setItem('expirywatch_token', 'existing-app-jwt');
+    api.get.mockResolvedValueOnce({
+      data: { user: { _id: 'u2', email: 'new@example.com', role: 'member' } },
+    });
+
+    renderRegister();
+
+    expect(await screen.findByText('Items Landing')).toBeInTheDocument();
+  });
 });

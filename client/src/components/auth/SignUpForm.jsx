@@ -146,7 +146,7 @@ export default function SignUpForm({ redirectTo }) {
         </div>
       ) : (
         <>
-          <GoogleAuthButton mode="signUp" onError={setError} />
+          <GoogleAuthButton mode="signUp" redirectTo={redirectTo} onError={setError} />
 
           <form onSubmit={handleCredentials} className="form-grid" noValidate>
             <EmailField id="reg-email" value={email} onChange={setEmail} />

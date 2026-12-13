@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useSignIn, useSignUp } from '@clerk/react';
 import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
-import { clerkErrorMessage } from '../utils/clerkErrors.js';
+import { describeAuthError, useFinishSignIn } from '../hooks/useFinishSignIn.js';
+import { clerkErrorCode, clerkErrorMessage } from '../utils/clerkErrors.js';
 
 export const CLERK_ENABLED = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
 
@@ -28,15 +29,25 @@ function GoogleGlyph() {
   );
 }
 
-function ClerkGoogleButton({ mode = 'signIn', onError }) {
+function ClerkGoogleButton({ mode = 'signIn', redirectTo = '/items', onError }) {
   const { signIn, fetchStatus: signInFetchStatus } = useSignIn();
   const { signUp, fetchStatus: signUpFetchStatus } = useSignUp();
+  const finish = useFinishSignIn();
   const [redirecting, setRedirecting] = useState(false);
 
   const isSignUpMode = mode === 'signUp';
   const activeResource = isSignUpMode ? signUp : signIn;
   const activeFetchStatus = isSignUpMode ? signUpFetchStatus : signInFetchStatus;
   const isReady = Boolean(activeResource) && activeFetchStatus !== 'fetching';
+
+  async function completeExistingSession(fallbackErr) {
+    try {
+      await finish(redirectTo);
+    } catch (finishErr) {
+      setRedirecting(false);
+      onError?.(describeAuthError(finishErr, fallbackErr));
+    }
+  }
 
   async function handleGoogleClick() {
     if (!activeResource) return;
@@ -49,10 +60,18 @@ function ClerkGoogleButton({ mode = 'signIn', onError }) {
         redirectUrl: '/sso-complete',
       });
       if (result?.error) {
+        if (clerkErrorCode(result.error) === 'session_exists') {
+          await completeExistingSession('Google sign-in failed');
+          return;
+        }
         setRedirecting(false);
         onError?.(clerkErrorMessage(result.error, 'Google sign-in failed'));
       }
     } catch (err) {
+      if (clerkErrorCode(err) === 'session_exists') {
+        await completeExistingSession('Google sign-in failed');
+        return;
+      }
       setRedirecting(false);
       onError?.(clerkErrorMessage(err, 'Google sign-in failed'));
     }
@@ -77,11 +96,16 @@ function ClerkGoogleButton({ mode = 'signIn', onError }) {
   );
 }
 
-export default function GoogleAuthButton({ mode = 'signIn', onError, enabled }) {
+export default function GoogleAuthButton({
+  mode = 'signIn',
+  redirectTo = '/items',
+  onError,
+  enabled,
+}) {
   const clerkAvailable = useClerkAvailable();
   const isActive = enabled !== undefined ? enabled : CLERK_ENABLED && clerkAvailable;
   if (!isActive) {
     return null;
   }
-  return <ClerkGoogleButton mode={mode} onError={onError} />;
+  return <ClerkGoogleButton mode={mode} redirectTo={redirectTo} onError={onError} />;
 }

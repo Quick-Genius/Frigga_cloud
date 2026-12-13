@@ -5,7 +5,7 @@ import { runProtectCheck } from '@clerk/shared/internal/clerk-js/protectCheckRun
 import { ArrowRight } from 'lucide-react';
 import AuthShell from '../components/AuthShell.jsx';
 import { ErrorAlert, PasswordField } from '../components/auth/AuthFields.jsx';
-import { clerkErrorMessage } from '../utils/clerkErrors.js';
+import { clerkErrorCode, clerkErrorMessage } from '../utils/clerkErrors.js';
 
 const COMPLETABLE_FIELDS = new Set(['password', 'first_name', 'last_name']);
 
@@ -92,6 +92,10 @@ export default function SsoCallback() {
     }
 
     function failTo(target, err) {
+      if (clerk.session?.id || clerkErrorCode(err) === 'session_exists') {
+        navigateRef.current('/sso-complete', { replace: true });
+        return;
+      }
       const { signInErrors: sInErr, signUpErrors: sUpErr } = errorsRef.current;
       const detail = extractSsoDiagnostic(err, signIn, signUp, sInErr, sUpErr);
       const path = target === 'signUp' ? '/register?sso_error=sign_up' : '/login?sso_error=sign_in';
@@ -108,6 +112,11 @@ export default function SsoCallback() {
     }
 
     (async () => {
+      if (clerk.session?.id) {
+        navigateRef.current('/sso-complete', { replace: true });
+        return;
+      }
+
       const intent = new URLSearchParams(window.location.search).get('intent');
       const flow = intent === 'signIn' || intent === 'signUp' ? intent : undefined;
 
@@ -122,6 +131,11 @@ export default function SsoCallback() {
       }
 
       try {
+        if (clerk.session?.id) {
+          navigateRef.current('/sso-complete', { replace: true });
+          return;
+        }
+
         await resolveResourceProtect(signIn, clerk.client?.signIn);
         await resolveResourceProtect(signUp, clerk.client?.signUp);
 

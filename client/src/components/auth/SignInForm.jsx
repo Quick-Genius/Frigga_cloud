@@ -251,7 +251,7 @@ export default function SignInForm({ redirectTo }) {
         </div>
       ) : (
         <>
-          <GoogleAuthButton onError={setError} />
+          <GoogleAuthButton onError={setError} redirectTo={redirectTo} />
 
           <form onSubmit={handleCredentials} className="form-grid" noValidate>
             <EmailField id="login-email" value={email} onChange={setEmail} />

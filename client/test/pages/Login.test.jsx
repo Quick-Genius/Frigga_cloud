@@ -217,4 +217,15 @@ describe('Login (Clerk-backed)', () => {
     expect(screen.getByText(/authentication isn’t configured/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
   });
+
+  it('redirects already-authenticated users straight into /items', async () => {
+    localStorage.setItem('expirywatch_token', 'existing-app-jwt');
+    api.get.mockResolvedValueOnce({
+      data: { user: { _id: 'u1', email: 'alice@example.com', role: 'member' } },
+    });
+
+    renderLogin();
+
+    expect(await screen.findByText('Items Landing')).toBeInTheDocument();
+  });
 });
