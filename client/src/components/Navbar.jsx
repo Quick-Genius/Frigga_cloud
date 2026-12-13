@@ -1,10 +1,17 @@
-import { NavLink } from 'react-router-dom';
-import { UserButton } from '@clerk/clerk-react';
-import { Bell, Plus, ShieldCheck } from 'lucide-react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { Bell, LogOut, Plus, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Navbar() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate('/login');
+  }
+
+  const initial = user?.email ? user.email.slice(0, 1).toUpperCase() : '?';
 
   return (
     <header className="navbar">
@@ -39,8 +46,18 @@ export default function Navbar() {
                 Add Item
               </NavLink>
 
-              {user?.role && <span className="role-tag">{user.role}</span>}
-              <UserButton afterSignOutUrl="/" />
+              <div className="user-chip">
+                <span className="user-avatar" aria-hidden="true">
+                  {initial}
+                </span>
+                <span>{user?.email}</span>
+                <span className="role-tag">{user?.role}</span>
+              </div>
+
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>
+                <LogOut size={14} />
+                Logout
+              </button>
             </div>
           </>
         ) : (

@@ -1,36 +1,102 @@
-import { SignIn } from '@clerk/clerk-react';
-
-const CLERK_APPEARANCE = {
-  variables: {
-    colorPrimary: '#111111',
-    colorText: '#111111',
-    colorTextSecondary: '#717580',
-    colorBackground: '#ffffff',
-    borderRadius: '10px',
-    fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif',
-  },
-  elements: {
-    card: {
-      boxShadow: '0 1px 3px rgba(16, 24, 40, 0.05), 0 4px 14px -2px rgba(16, 24, 40, 0.05)',
-      border: '1px solid #e6e7eb',
-      borderRadius: '20px',
-    },
-    formButtonPrimary: {
-      backgroundColor: '#111111',
-    },
-  },
-};
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext.jsx';
+import { extractErrorMessage } from '../services/api.js';
 
 export default function Login() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = location.state?.from?.pathname || '/items';
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+
+    if (!email.trim() || !password) {
+      setError('Email and password are required');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Unable to sign in'));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="auth-simple-wrap">
-      <SignIn
-        routing="path"
-        path="/login"
-        signUpUrl="/register"
-        forceRedirectUrl="/dashboard"
-        appearance={CLERK_APPEARANCE}
-      />
+      <div className="auth-simple-card">
+        <h1>Sign in to ExpiryWatch</h1>
+        <p className="muted" style={{ margin: '0 0 1.6rem', fontSize: '0.92rem' }}>
+          Welcome back. Enter your credentials to continue.
+        </p>
+
+        {error && (
+          <div className="alert-error" role="alert">
+            <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="form-grid" noValidate>
+          <div className="field">
+            <label htmlFor="login-email">Email</label>
+            <input
+              id="login-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              autoComplete="email"
+              required
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="login-password">Password</label>
+            <input
+              id="login-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              autoComplete="current-password"
+              required
+            />
+          </div>
+
+          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
+            {submitting ? 'Signing in...' : 'Sign In'}
+          </button>
+        </form>
+
+        <p
+          className="muted"
+          style={{
+            marginBottom: 0,
+            marginTop: '1.4rem',
+            fontSize: '0.88rem',
+            textAlign: 'center',
+          }}
+        >
+          New to ExpiryWatch?{' '}
+          <Link to="/register" style={{ fontWeight: 600, textDecoration: 'underline' }}>
+            Create an account
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

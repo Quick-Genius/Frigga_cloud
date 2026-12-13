@@ -64,15 +64,49 @@ export async function findOrProvisionClerkUser(clerkId, clerkApi = clerkClient) 
   });
 }
 
-export async function registerUser({ email, password, webhookUrl = '', notifications }) {
+function mapClerkCreateError(err) {
+  const clerkErr = err?.errors?.[0];
+  const code = clerkErr?.code || '';
+  const message = clerkErr?.longMessage || clerkErr?.message || err?.message || 'Signup failed';
+
+  if (code === 'form_identifier_exists') {
+    return new AppError(409, 'DUPLICATE_KEY', 'An account with that email already exists');
+  }
+  return new AppError(400, 'VALIDATION_ERROR', message);
+}
+
+export async function registerUser(
+  { email, password, webhookUrl = '', notifications },
+  clerkApi = null
+) {
   const normalizedEmail = email.trim().toLowerCase();
   const existing = await User.findOne({ email: normalizedEmail }).lean();
   if (existing) {
     throw new AppError(409, 'DUPLICATE_KEY', 'An account with that email already exists');
   }
 
-  const passwordHash = await hashPassword(password);
+  const useClerk = Boolean(clerkApi || getEnv().clerkSecretKey);
+  const activeClerk = clerkApi || clerkClient;
+
+  let clerkId;
+  let passwordHash = null;
+
+  if (useClerk) {
+    try {
+      const clerkUser = await activeClerk.users.createUser({
+        emailAddress: [normalizedEmail],
+        password,
+      });
+      clerkId = clerkUser.id;
+    } catch (err) {
+      throw mapClerkCreateError(err);
+    }
+  } else {
+    passwordHash = await hashPassword(password);
+  }
+
   const user = await User.create({
+    ...(clerkId ? { clerkId } : {}),
     email: normalizedEmail,
     passwordHash,
     role: 'member',
@@ -84,8 +118,37 @@ export async function registerUser({ email, password, webhookUrl = '', notificat
   return { token, user: user.toJSON() };
 }
 
-export async function loginUser({ email, password }) {
+export async function loginUser({ email, password }, clerkApi = null) {
   const normalizedEmail = email.trim().toLowerCase();
+  const useClerk = Boolean(clerkApi || getEnv().clerkSecretKey);
+  const activeClerk = clerkApi || clerkClient;
+
+  if (useClerk) {
+    const list = await activeClerk.users.getUserList({ emailAddress: [normalizedEmail] });
+    const clerkUser = list?.data?.[0] || (Array.isArray(list) ? list[0] : null);
+
+    if (clerkUser) {
+      let verified = false;
+      try {
+        const check = await activeClerk.users.verifyPassword({
+          userId: clerkUser.id,
+          password,
+        });
+        verified = Boolean(check?.verified);
+      } catch {
+        verified = false;
+      }
+
+      if (!verified) {
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+      }
+
+      const user = await findOrProvisionClerkUser(clerkUser.id, activeClerk);
+      const token = signToken(user);
+      return { token, user: user.toJSON() };
+    }
+  }
+
   const user = await User.findOne({ email: normalizedEmail });
   if (!user || !user.passwordHash) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');

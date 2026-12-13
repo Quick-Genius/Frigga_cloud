@@ -1,18 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AuthProvider } from '../../src/context/AuthContext.jsx';
 import Landing from '../../src/pages/Landing.jsx';
-
-vi.mock('@clerk/clerk-react', () => ({
-  useAuth: () => ({
-    isLoaded: true,
-    isSignedIn: false,
-    getToken: vi.fn().mockResolvedValue(null),
-    signOut: vi.fn(),
-  }),
-  useUser: () => ({ user: null }),
-}));
 
 describe('Landing page', () => {
   it('renders hero headline, preview, and auth CTAs', () => {

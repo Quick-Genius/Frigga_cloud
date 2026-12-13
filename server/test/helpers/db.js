@@ -9,6 +9,8 @@ export async function connectTestDB() {
   process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '1d';
   process.env.JOB_SECRET = process.env.JOB_SECRET || 'test-job-secret-key-123456';
   process.env.CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+  process.env.CLERK_SECRET_KEY = '';
+  process.env.CLERK_PUBLISHABLE_KEY = '';
 
   mongoServer = await MongoMemoryServer.create();
   const uri = mongoServer.getUri();

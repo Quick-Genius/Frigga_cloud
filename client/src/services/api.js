@@ -4,12 +4,6 @@ const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 export const TOKEN_STORAGE_KEY = 'expirywatch_token';
 
-let tokenGetter = null;
-
-export function setTokenGetter(fn) {
-  tokenGetter = fn;
-}
-
 export const api = axios.create({
   baseURL: BASE_URL,
   headers: {
@@ -17,18 +11,8 @@ export const api = axios.create({
   },
 });
 
-api.interceptors.request.use(async (config) => {
-  let token = null;
-  if (typeof tokenGetter === 'function') {
-    try {
-      token = await tokenGetter();
-    } catch {
-      token = null;
-    }
-  }
-  if (!token) {
-    token = localStorage.getItem(TOKEN_STORAGE_KEY);
-  }
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }

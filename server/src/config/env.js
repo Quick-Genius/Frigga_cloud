@@ -6,8 +6,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootEnvPath = path.resolve(__dirname, '../../../.env');
 const serverEnvPath = path.resolve(__dirname, '../../.env');
 
-dotenv.config({ path: rootEnvPath });
-dotenv.config({ path: serverEnvPath, override: false });
+if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+  dotenv.config({ path: rootEnvPath });
+  dotenv.config({ path: serverEnvPath, override: false });
+}
 
 if (!process.env.CLERK_PUBLISHABLE_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
   process.env.CLERK_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
