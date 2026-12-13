@@ -29,13 +29,13 @@ describe('Settings page', () => {
           email: 'owner@example.com',
           role: 'member',
           webhookUrl: '',
-          notifications: { email: true, webhook: false },
+          notifications: { email: true, webhook: false, frequency: 'daily' },
         },
       },
     });
   });
 
-  it('updates webhook URL and notification preferences via PATCH /auth/me', async () => {
+  it('shows Slack/Discord as coming soon and saves email & frequency via PATCH /auth/me', async () => {
     const user = userEvent.setup();
     api.patch.mockResolvedValue({
       data: {
@@ -43,8 +43,8 @@ describe('Settings page', () => {
           _id: 'u1',
           email: 'owner@example.com',
           role: 'member',
-          webhookUrl: 'https://hooks.slack.com/services/T1/B2/X3',
-          notifications: { email: true, webhook: true },
+          webhookUrl: '',
+          notifications: { email: true, webhook: false, frequency: 'weekly' },
         },
       },
     });
@@ -58,19 +58,15 @@ describe('Settings page', () => {
     );
 
     expect(await screen.findByText(/owner@example.com/i)).toBeInTheDocument();
+    expect(screen.getByText('Coming soon')).toBeInTheDocument();
+    expect(screen.getByLabelText(/slack \/ discord webhook notifications/i)).toBeDisabled();
 
-    await user.click(screen.getByLabelText(/enable webhook notifications/i));
-    await user.type(
-      screen.getByLabelText(/slack \/ discord webhook url/i),
-      'https://hooks.slack.com/services/T1/B2/X3'
-    );
     await user.click(screen.getByRole('radio', { name: /weekly/i }));
     await user.click(screen.getByRole('button', { name: /save preferences/i }));
 
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith('/auth/me', {
-        webhookUrl: 'https://hooks.slack.com/services/T1/B2/X3',
-        notifications: { email: true, webhook: true, frequency: 'weekly' },
+        notifications: { email: true, webhook: false, frequency: 'weekly' },
       });
     });
     expect(await screen.findByRole('status')).toHaveTextContent('Notification preferences saved.');

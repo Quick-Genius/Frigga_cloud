@@ -24,10 +24,17 @@ const FREQUENCY_COPY = {
   monthly: 'monthly',
 };
 
-function Switch({ id, label, checked, onChange }) {
+function Switch({ id, label, checked, disabled = false, onChange }) {
   return (
     <label className="switch">
-      <input id={id} aria-label={label} type="checkbox" checked={checked} onChange={onChange} />
+      <input
+        id={id}
+        aria-label={label}
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={onChange}
+      />
       <span className="switch-track" aria-hidden="true" />
     </label>
   );
@@ -37,9 +44,7 @@ export default function Settings() {
   const { user, updateProfile } = useAuth();
 
   const [emailEnabled, setEmailEnabled] = useState(user?.notifications?.email ?? true);
-  const [webhookEnabled, setWebhookEnabled] = useState(user?.notifications?.webhook ?? false);
   const [frequency, setFrequency] = useState(user?.notifications?.frequency || 'daily');
-  const [webhookUrl, setWebhookUrl] = useState(user?.webhookUrl || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
@@ -49,9 +54,7 @@ export default function Settings() {
     if (user?._id && syncedUserIdRef.current !== user._id) {
       syncedUserIdRef.current = user._id;
       setEmailEnabled(user.notifications?.email ?? true);
-      setWebhookEnabled(user.notifications?.webhook ?? false);
       setFrequency(user.notifications?.frequency || 'daily');
-      setWebhookUrl(user.webhookUrl || '');
     }
   }, [user]);
 
@@ -63,10 +66,9 @@ export default function Settings() {
     setSaving(true);
     try {
       await updateProfile({
-        webhookUrl: webhookUrl.trim(),
         notifications: {
           email: emailEnabled,
-          webhook: webhookEnabled,
+          webhook: false,
           frequency,
         },
       });
@@ -131,30 +133,27 @@ export default function Settings() {
               <Hash size={19} />
             </span>
             <div className="group-text">
-              <div className="group-title">Slack / Discord Webhook</div>
+              <div
+                className="group-title"
+                style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+              >
+                <span>Slack / Discord Webhook</span>
+                <span className="badge" data-tone="unknown">
+                  Coming soon
+                </span>
+              </div>
               <div className="group-desc">
-                Post {cadenceWord} digest updates to a verified HTTPS Slack or Discord webhook
+                Direct channel webhook notifications are coming soon. Use Email Digests in the
+                meantime.
               </div>
             </div>
             <Switch
               id="pref-webhook"
-              label="Enable webhook notifications"
-              checked={webhookEnabled}
-              onChange={(e) => setWebhookEnabled(e.target.checked)}
+              label="Slack / Discord webhook notifications (coming soon)"
+              checked={false}
+              disabled
+              onChange={() => {}}
             />
-          </div>
-
-          <div className="group-row group-row-field">
-            <div className="field">
-              <label htmlFor="pref-webhook-url">Slack / Discord Webhook URL</label>
-              <input
-                id="pref-webhook-url"
-                type="url"
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                placeholder="https://hooks.slack.com/services/..."
-              />
-            </div>
           </div>
 
           <div className="group-row" style={{ alignItems: 'flex-start' }}>
