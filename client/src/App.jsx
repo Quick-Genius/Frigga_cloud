@@ -8,10 +8,12 @@ import Register from './pages/Register.jsx';
 import SsoCallback from './pages/SsoCallback.jsx';
 import SsoComplete from './pages/SsoComplete.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import Integrations from './pages/Integrations.jsx';
 import ItemList from './pages/ItemList.jsx';
 import ItemForm from './pages/ItemForm.jsx';
 import ItemDetail from './pages/ItemDetail.jsx';
 import Settings from './pages/Settings.jsx';
+import SettingsApiKeys from './pages/SettingsApiKeys.jsx';
 
 export default function App() {
   return (
@@ -65,10 +67,26 @@ export default function App() {
             }
           />
           <Route
+            path="/integrations"
+            element={
+              <ProtectedRoute>
+                <Integrations />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/settings"
             element={
               <ProtectedRoute>
                 <Settings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings/api-keys"
+            element={
+              <ProtectedRoute>
+                <SettingsApiKeys />
               </ProtectedRoute>
             }
           />

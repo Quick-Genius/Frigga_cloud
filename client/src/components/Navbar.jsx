@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useClerk } from '@clerk/react';
-import { Bell, ChevronDown, LayoutGrid, List, LogOut, Plus } from 'lucide-react';
+import { Bell, ChevronDown, KeyRound, LayoutGrid, List, LogOut, Plug, Plus } from 'lucide-react';
 import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { BrandLockup } from './BrandMark.jsx';
@@ -86,12 +86,22 @@ function UserMenuView({ user, onLogout }) {
           <div className="menu-divider" role="separator" />
           <NavLink
             to="/settings"
+            end
             role="menuitem"
             className="menu-item"
             onClick={() => setOpen(false)}
           >
             <Bell size={16} />
             Notification settings
+          </NavLink>
+          <NavLink
+            to="/settings/api-keys"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => setOpen(false)}
+          >
+            <KeyRound size={16} />
+            API keys
           </NavLink>
           <button
             type="button"
@@ -166,8 +176,11 @@ export default function Navbar() {
                 <NavLink to="/items" className="nav-link">
                   Items
                 </NavLink>
-                <NavLink to="/settings" className="nav-link">
+                <NavLink to="/settings" end className="nav-link">
                   Alerts
+                </NavLink>
+                <NavLink to="/integrations" className="nav-link">
+                  Integrations
                 </NavLink>
               </nav>
 
@@ -212,9 +225,13 @@ export default function Navbar() {
             <Plus size={22} strokeWidth={2.5} />
             <span>Add</span>
           </NavLink>
-          <NavLink to="/settings" className="tab">
+          <NavLink to="/settings" end className="tab">
             <Bell size={21} />
             <span>Alerts</span>
+          </NavLink>
+          <NavLink to="/integrations" className="tab">
+            <Plug size={21} />
+            <span>Integrations</span>
           </NavLink>
         </nav>
       )}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2, Hash, Mail } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, ArrowRight, CheckCircle2, Hash, KeyRound, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { extractErrorMessage } from '../services/api.js';
 
@@ -126,6 +127,31 @@ export default function Settings() {
           </button>
         </div>
       </form>
+
+      <section
+        className="group"
+        aria-labelledby="developer-access-heading"
+        style={{ marginTop: 28 }}
+      >
+        <div className="group-row">
+          <span className="group-icon" data-tone="ok" aria-hidden="true">
+            <KeyRound size={19} />
+          </span>
+          <div className="group-text">
+            <div className="group-title" id="developer-access-heading">
+              Push API &amp; CI/CD Keys
+            </div>
+            <div className="group-desc">
+              Create and revoke scoped API keys to push expiry metadata from GitHub Actions or cron
+              scripts.
+            </div>
+          </div>
+          <Link to="/settings/api-keys" className="btn btn-secondary btn-sm">
+            Manage API keys
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }
