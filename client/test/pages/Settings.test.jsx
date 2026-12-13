@@ -59,7 +59,7 @@ describe('Settings page', () => {
 
     expect(await screen.findByText(/owner@example.com/i)).toBeInTheDocument();
     expect(screen.getByText('Coming soon')).toBeInTheDocument();
-    expect(screen.getByLabelText(/slack \/ discord webhook notifications/i)).toBeDisabled();
+    expect(screen.getByText('Slack / Discord Webhook')).toBeInTheDocument();
 
     await user.click(screen.getByRole('radio', { name: /weekly/i }));
     await user.click(screen.getByRole('button', { name: /save preferences/i }));

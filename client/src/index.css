@@ -1223,6 +1223,115 @@ code {
   color: var(--ink-3);
   overflow-wrap: anywhere;
 }
+.group-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 0.73rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.group-row-muted {
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
+}
+.group-row-muted .group-icon,
+.group-row-muted .group-text {
+  opacity: 0.78;
+}
+.cadence-block {
+  padding: 18px 20px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.cadence-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.cadence-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.cadence-card:hover {
+  background: var(--surface-2);
+}
+.cadence-card.checked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.cadence-card:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cadence-card input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cadence-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cadence-radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  flex-shrink: 0;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.cadence-card.checked .cadence-radio {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3.5px var(--surface);
+}
+.group-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--surface-2);
+}
+.group-footer-note {
+  font-size: 0.82rem;
+  color: var(--ink-3);
+}
+.settings-section-label {
+  margin: 28px 0 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
 
 .switch {
   position: relative;

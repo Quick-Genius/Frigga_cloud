@@ -13,8 +13,8 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { extractErrorMessage } from '../services/api.js';
 
 const FREQUENCY_OPTIONS = [
-  { value: 'daily', title: 'Daily', hint: 'Once a day' },
-  { value: 'weekly', title: 'Weekly', hint: 'Once a week' },
+  { value: 'daily', title: 'Daily', hint: 'Once every 24h' },
+  { value: 'weekly', title: 'Weekly', hint: 'Every 7 days' },
   { value: 'monthly', title: 'Monthly', hint: 'Every 30 days' },
 ];
 
@@ -24,17 +24,10 @@ const FREQUENCY_COPY = {
   monthly: 'monthly',
 };
 
-function Switch({ id, label, checked, disabled = false, onChange }) {
+function Switch({ id, label, checked, onChange }) {
   return (
     <label className="switch">
-      <input
-        id={id}
-        aria-label={label}
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-      />
+      <input id={id} aria-label={label} type="checkbox" checked={checked} onChange={onChange} />
       <span className="switch-track" aria-hidden="true" />
     </label>
   );
@@ -84,7 +77,7 @@ export default function Settings() {
 
   return (
     <div className="container container-narrow">
-      <div className="page-header page-header-stacked">
+      <div className="page-header">
         <div>
           <span className="eyebrow">Preferences</span>
           <h1>Notification Settings</h1>
@@ -92,6 +85,9 @@ export default function Settings() {
             Choose how and how often ExpiryWatch delivers your grouped expiry digests.
           </p>
         </div>
+        <span className="badge" data-tone={emailEnabled ? 'ok' : 'unknown'}>
+          {emailEnabled ? `Email · ${cadenceWord}` : 'Digests paused'}
+        </span>
       </div>
 
       {savedMessage && (
@@ -110,6 +106,10 @@ export default function Settings() {
 
       <form onSubmit={handleSubmit} noValidate>
         <div className="group">
+          <div className="group-section-head">
+            <span>Delivery Channels</span>
+          </div>
+
           <div className="group-row">
             <span className="group-icon" data-tone="accent" aria-hidden="true">
               <Mail size={19} />
@@ -117,7 +117,7 @@ export default function Settings() {
             <div className="group-text">
               <div className="group-title">Email Digests (Resend)</div>
               <div className="group-desc">
-                Receive one grouped {cadenceWord} summary at {user?.email}
+                Receive one grouped {cadenceWord} summary at <strong>{user?.email}</strong>
               </div>
             </div>
             <Switch
@@ -128,86 +128,76 @@ export default function Settings() {
             />
           </div>
 
-          <div className="group-row">
+          <div className="group-row group-row-muted">
             <span className="group-icon" data-tone="violet" aria-hidden="true">
               <Hash size={19} />
             </span>
             <div className="group-text">
-              <div
-                className="group-title"
-                style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
-              >
-                <span>Slack / Discord Webhook</span>
-                <span className="badge" data-tone="unknown">
-                  Coming soon
-                </span>
-              </div>
-              <div className="group-desc">
-                Direct channel webhook notifications are coming soon. Use Email Digests in the
-                meantime.
-              </div>
+              <div className="group-title">Slack / Discord Webhook</div>
+              <div className="group-desc">Channel webhook alerts are currently in development.</div>
             </div>
-            <Switch
-              id="pref-webhook"
-              label="Slack / Discord webhook notifications (coming soon)"
-              checked={false}
-              disabled
-              onChange={() => {}}
-            />
-          </div>
-
-          <div className="group-row" style={{ alignItems: 'flex-start' }}>
-            <span className="group-icon" data-tone="soon" aria-hidden="true">
-              <CalendarClock size={19} />
+            <span className="badge" data-tone="unknown">
+              Coming soon
             </span>
-            <div className="group-text">
-              <div className="group-title" id="digest-frequency-label">
-                Digest Frequency
-              </div>
-              <div className="group-desc" style={{ marginBottom: 12 }}>
-                Control the minimum interval between digest notifications for upcoming expiries.
-              </div>
-              <div
-                className="choice-grid choice-grid-3"
-                role="radiogroup"
-                aria-labelledby="digest-frequency-label"
-              >
-                {FREQUENCY_OPTIONS.map((option) => {
-                  const selected = frequency === option.value;
-                  return (
-                    <label
-                      key={option.value}
-                      className={`choice choice-compact ${selected ? 'checked' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        name="notificationFrequency"
-                        value={option.value}
-                        checked={selected}
-                        onChange={() => setFrequency(option.value)}
-                      />
-                      <span className="choice-title">{option.title}</span>
-                      <span className="choice-hint">{option.hint}</span>
-                    </label>
-                  );
-                })}
+          </div>
+
+          <div className="cadence-block">
+            <div className="cadence-head">
+              <span className="group-icon" data-tone="soon" aria-hidden="true">
+                <CalendarClock size={19} />
+              </span>
+              <div className="group-text">
+                <div className="group-title" id="digest-frequency-label">
+                  Digest Frequency
+                </div>
+                <div className="group-desc">
+                  Minimum cooldown between grouped expiry alerts when thresholds are met.
+                </div>
               </div>
             </div>
-          </div>
-        </div>
 
-        <div className="form-actions form-actions-start">
-          <button type="submit" className="btn btn-primary" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Preferences'}
-          </button>
+            <div
+              className="choice-grid choice-grid-3"
+              role="radiogroup"
+              aria-labelledby="digest-frequency-label"
+            >
+              {FREQUENCY_OPTIONS.map((option) => {
+                const selected = frequency === option.value;
+                return (
+                  <label key={option.value} className={`cadence-card ${selected ? 'checked' : ''}`}>
+                    <input
+                      type="radio"
+                      name="notificationFrequency"
+                      value={option.value}
+                      checked={selected}
+                      onChange={() => setFrequency(option.value)}
+                    />
+                    <span className="cadence-card-top">
+                      <span className="choice-title">{option.title}</span>
+                      <span className="cadence-radio" aria-hidden="true" />
+                    </span>
+                    <span className="choice-hint">{option.hint}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="group-footer">
+            <span className="group-footer-note">
+              {emailEnabled
+                ? `Active schedule: ${cadenceWord} email digest.`
+                : 'Email digests are currently turned off.'}
+            </span>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Saving...' : 'Save Preferences'}
+            </button>
+          </div>
         </div>
       </form>
 
-      <section
-        className="group"
-        aria-labelledby="developer-access-heading"
-        style={{ marginTop: 28 }}
-      >
+      <h2 className="settings-section-label">Developer Access</h2>
+      <section className="group" aria-labelledby="developer-access-heading">
         <div className="group-row">
           <span className="group-icon" data-tone="ok" aria-hidden="true">
             <KeyRound size={19} />
@@ -217,8 +207,8 @@ export default function Settings() {
               Push API &amp; CI/CD Keys
             </div>
             <div className="group-desc">
-              Create and revoke scoped API keys to push expiry metadata from GitHub Actions or cron
-              scripts.
+              Create and revoke scoped <code>ew_live_</code> keys to push expiry metadata from
+              GitHub Actions or cron scripts.
             </div>
           </div>
           <Link to="/settings/api-keys" className="btn btn-secondary btn-sm">
