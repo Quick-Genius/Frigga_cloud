@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useSignIn } from '@clerk/clerk-react';
+import { useSignIn } from '@clerk/react/legacy';
 import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
+import { clerkErrorMessage } from '../utils/clerkErrors.js';
 
 export const CLERK_ENABLED = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
 
@@ -42,7 +43,7 @@ function ClerkGoogleButton({ onError }) {
       });
     } catch (err) {
       setRedirecting(false);
-      onError?.(err?.errors?.[0]?.message || err?.message || 'Google sign-in failed');
+      onError?.(clerkErrorMessage(err, 'Google sign-in failed'));
     }
   }
 

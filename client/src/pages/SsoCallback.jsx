@@ -1,13 +1,11 @@
-import { AuthenticateWithRedirectCallback } from '@clerk/clerk-react';
-import { ShieldCheck } from 'lucide-react';
+import { AuthenticateWithRedirectCallback } from '@clerk/react';
+import AuthShell from '../components/AuthShell.jsx';
 
 export default function SsoCallback() {
   return (
-    <div className="auth-simple-wrap">
-      <div className="auth-simple-card" style={{ textAlign: 'center' }}>
-        <div className="auth-emblem" aria-hidden="true">
-          <ShieldCheck size={22} />
-        </div>
+    <AuthShell solo>
+      <div className="auth-status">
+        <span className="spinner spinner-lg" aria-hidden="true" />
         <h1>Signing you in</h1>
         <p className="auth-subtitle">Completing Google authentication...</p>
         <AuthenticateWithRedirectCallback
@@ -15,6 +13,6 @@ export default function SsoCallback() {
           signUpForceRedirectUrl="/sso-complete"
         />
       </div>
-    </div>
+    </AuthShell>
   );
 }

@@ -5,15 +5,84 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  Edit,
   ExternalLink,
+  Pencil,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
 import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
+import Skeleton from '../components/Skeleton.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
-import { formatRelativeExpiry } from '../utils/dateFormat.js';
+import { daysUntil, formatRelativeExpiry } from '../utils/dateFormat.js';
+import { statusTone, thresholdsFor, typeLabel } from '../utils/assetTypes.js';
+
+function capitalize(value = '') {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function describeCountdown(days) {
+  if (days === null) return { value: '—', label: 'Awaiting check' };
+  if (days < 0)
+    return { value: String(Math.abs(days)), label: days === -1 ? 'day overdue' : 'days overdue' };
+  if (days === 0) return { value: '0', label: 'Expires today' };
+  return { value: String(days), label: days === 1 ? 'day left' : 'days left' };
+}
+
+/** Shows where today's runway ends relative to the item's alert thresholds. */
+function Runway({ days, criticality, tone }) {
+  const { expiringSoon, critical } = thresholdsFor(criticality);
+  const max = Math.max(90, expiringSoon * 2);
+  const position = (Math.min(Math.max(days, 0), max) / max) * 100;
+  const pct = (value) => `${(value / max) * 100}%`;
+
+  return (
+    <section className="card runway-card" aria-label="Renewal runway">
+      <div className="panel-head">
+        <div>
+          <h2>Renewal runway</h2>
+          <p>
+            Alerts escalate at {expiringSoon} days (expiring soon) and {critical} days (critical)
+            for {criticality} criticality.
+          </p>
+        </div>
+      </div>
+
+      <div className="runway">
+        <div className="runway-track">
+          <span className="runway-zone" data-tone="critical" style={{ flex: critical }} />
+          <span
+            className="runway-zone"
+            data-tone="soon"
+            style={{ flex: expiringSoon - critical }}
+          />
+          <span className="runway-zone" data-tone="ok" style={{ flex: max - expiringSoon }} />
+          <span className="runway-pin" data-tone={tone} style={{ left: `${position}%` }} />
+        </div>
+        <div className="runway-scale tabular" aria-hidden="true">
+          <span style={{ left: 0 }}>Today</span>
+          <span style={{ left: pct(critical) }}>{critical}d</span>
+          <span style={{ left: pct(expiringSoon) }}>{expiringSoon}d</span>
+          <span style={{ left: '100%' }}>{max}d+</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="container" aria-busy="true">
+      <span className="sr-only">Loading item details...</span>
+      <Skeleton width={110} height={30} radius={999} />
+      <Skeleton className="skeleton-block" height={176} radius={24} style={{ marginTop: 20 }} />
+      <div className="two-col" style={{ marginTop: 20 }}>
+        <Skeleton className="skeleton-block" height={320} radius={24} />
+        <Skeleton className="skeleton-block" height={320} radius={24} />
+      </div>
+    </div>
+  );
+}
 
 export default function ItemDetail() {
   const { id } = useParams();
@@ -75,69 +144,51 @@ export default function ItemDetail() {
   }
 
   if (loading) {
-    return (
-      <div className="container">
-        <p className="muted">Loading item details...</p>
-      </div>
-    );
+    return <DetailSkeleton />;
   }
 
   if (!item) {
     return (
       <div className="container">
-        <div className="alert-error" role="alert">
-          <AlertCircle size={17} />
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} />
           <span>{error || 'Item not found'}</span>
         </div>
         <Link to="/items" className="btn btn-secondary">
-          <ArrowLeft size={15} />
+          <ArrowLeft size={16} />
           Back to Items
         </Link>
       </div>
     );
   }
 
+  const tone = statusTone(item.status);
+  const days = daysUntil(item.expiresAt);
+  const countdown = describeCountdown(days);
+  const isSsl = item.type === 'ssl';
+
   return (
     <div className="container">
-      <div style={{ marginBottom: '0.85rem' }}>
-        <Link to="/items" className="btn btn-ghost btn-sm" style={{ paddingLeft: 0 }}>
-          <ArrowLeft size={15} />
+      <div className="detail-bar">
+        <Link to="/items" className="back-link">
+          <ArrowLeft size={16} />
           Back to Items
         </Link>
-      </div>
 
-      <div className="page-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
-          <AssetTypeIcon type={item.type} />
-          <div>
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}
-            >
-              <h1>{item.name}</h1>
-              <StatusBadge status={item.status} />
-            </div>
-            <p className="page-subtitle">
-              Type: <span style={{ textTransform: 'uppercase' }}>{item.type}</span> · Criticality:{' '}
-              <span style={{ textTransform: 'capitalize' }}>{item.criticality}</span> · Source:{' '}
-              {item.source}
-            </p>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
-          {item.type === 'ssl' && (
+        <div className="page-actions">
+          {isSsl && (
             <button
               type="button"
               className="btn btn-primary"
               onClick={handleCheckNow}
               disabled={checking}
             >
-              <RefreshCw size={15} className={checking ? 'spin' : ''} />
+              <RefreshCw size={16} className={checking ? 'spin' : ''} />
               {checking ? 'Checking...' : 'Check now'}
             </button>
           )}
           <Link to={`/items/${item._id}/edit`} className="btn btn-secondary">
-            <Edit size={15} />
+            <Pencil size={15} />
             Edit
           </Link>
           <button type="button" className="btn btn-danger" onClick={handleDelete}>
@@ -148,118 +199,136 @@ export default function ItemDetail() {
       </div>
 
       {checkMessage && (
-        <div className="alert-success" role="status">
-          <CheckCircle2 size={17} />
+        <div className="alert alert-success" role="status">
+          <CheckCircle2 size={18} />
           <span>{checkMessage}</span>
         </div>
       )}
 
       {error && (
-        <div className="alert-error" role="alert">
-          <AlertCircle size={17} />
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="two-col" style={{ marginBottom: '1.25rem' }}>
-        <section className="card">
-          <h2 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1.1rem' }}>
-            Configuration & Diagnostics
-          </h2>
-          <div className="meta-grid">
-            <div className="meta-tile">
-              <div className="meta-tile-label">Expires At</div>
-              <div className="meta-tile-value tabular">
+      <section className="card detail-hero" data-tone={tone}>
+        <div className="detail-identity">
+          <AssetTypeIcon type={item.type} size="lg" />
+          <div className="detail-identity-text">
+            <h1>{item.name}</h1>
+            <p className="page-subtitle">
+              {typeLabel(item.type)} · {capitalize(item.criticality)} criticality ·{' '}
+              {item.source === 'auto' ? 'Auto-checked' : 'Manual entry'}
+            </p>
+            <div className="detail-status">
+              <StatusBadge status={item.status} />
+            </div>
+          </div>
+        </div>
+
+        <div className="countdown">
+          <span className="countdown-value tabular">{countdown.value}</span>
+          <span className="countdown-label">{countdown.label}</span>
+        </div>
+      </section>
+
+      {days !== null && (
+        <Runway days={days} criticality={item.criticality || 'medium'} tone={tone} />
+      )}
+
+      <div className="two-col two-col-even">
+        <section className="card panel">
+          <div className="panel-head">
+            <div>
+              <h2>Configuration &amp; Diagnostics</h2>
+            </div>
+          </div>
+
+          <dl className="kv">
+            <div className="kv-row">
+              <dt>Expires at</dt>
+              <dd className="tabular">
                 {item.expiresAt
-                  ? format(new Date(item.expiresAt), 'yyyy-MM-dd HH:mm')
+                  ? format(new Date(item.expiresAt), 'MMM d, yyyy · HH:mm')
                   : 'Unknown (pending check)'}
-              </div>
-              <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>
-                {formatRelativeExpiry(item.expiresAt)}
-              </div>
+                <span className="kv-sub">{formatRelativeExpiry(item.expiresAt)}</span>
+              </dd>
             </div>
 
-            {item.type === 'ssl' && (
+            {isSsl && (
               <>
-                <div className="meta-tile">
-                  <div className="meta-tile-label">Host / Port</div>
-                  <div className="meta-tile-value mono">
+                <div className="kv-row">
+                  <dt>Host / Port</dt>
+                  <dd className="mono">
                     {item.hostname}:{item.port || 443}
-                  </div>
+                  </dd>
                 </div>
-                <div className="meta-tile">
-                  <div className="meta-tile-label">Last Checked</div>
-                  <div className="meta-tile-value tabular">
+                <div className="kv-row">
+                  <dt>Last checked</dt>
+                  <dd className="tabular">
                     {item.lastCheckedAt
-                      ? format(new Date(item.lastCheckedAt), 'yyyy-MM-dd HH:mm')
+                      ? format(new Date(item.lastCheckedAt), 'MMM d, yyyy · HH:mm')
                       : 'Never'}
-                  </div>
+                  </dd>
                 </div>
-                <div className="meta-tile">
-                  <div className="meta-tile-label">Last Check Error</div>
-                  <div
-                    className="meta-tile-value"
-                    style={{ color: item.lastCheckError ? 'var(--danger)' : 'var(--success)' }}
-                  >
+                <div className="kv-row">
+                  <dt>Last check error</dt>
+                  <dd className={item.lastCheckError ? 'kv-bad' : 'kv-good'}>
                     {item.lastCheckError || 'None'}
-                  </div>
+                  </dd>
                 </div>
               </>
             )}
 
-            <div className="meta-tile">
-              <div className="meta-tile-label">Renewal URL</div>
-              <div className="meta-tile-value">
+            <div className="kv-row">
+              <dt>Renewal URL</dt>
+              <dd>
                 {item.renewalUrl ? (
-                  <a href={item.renewalUrl} target="_blank" rel="noreferrer">
-                    Open link <ExternalLink size={12} />
+                  <a href={item.renewalUrl} target="_blank" rel="noreferrer" className="link-arrow">
+                    Open link <ExternalLink size={13} />
                   </a>
                 ) : (
                   '—'
                 )}
-              </div>
+              </dd>
             </div>
-          </div>
 
-          <div className="meta-tile" style={{ marginTop: '0.85rem' }}>
-            <div className="meta-tile-label">Notes</div>
-            <div className="meta-tile-value" style={{ fontWeight: 400 }}>
-              {item.notes || 'No notes recorded.'}
+            <div className="kv-row kv-row-block">
+              <dt>Notes</dt>
+              <dd className="kv-notes">{item.notes || 'No notes recorded.'}</dd>
             </div>
-          </div>
+          </dl>
         </section>
 
-        <section className="card">
-          <h2 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1.1rem' }}>Event History</h2>
+        <section className="card panel">
+          <div className="panel-head">
+            <div>
+              <h2>Event History</h2>
+            </div>
+          </div>
+
           {events.length === 0 ? (
             <p className="muted">No events recorded yet.</p>
           ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Event</th>
-                    <th>Transition</th>
-                    <th>Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {events.map((ev) => (
-                    <tr key={ev._id}>
-                      <td>
-                        <span className="role-tag">{ev.eventType}</span>
-                      </td>
-                      <td style={{ fontSize: '0.85rem' }}>
-                        {ev.previousStatus || '—'} → <strong>{ev.newStatus || '—'}</strong>
-                      </td>
-                      <td className="tabular muted" style={{ fontSize: '0.82rem' }}>
-                        {format(new Date(ev.createdAt), 'yyyy-MM-dd HH:mm')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ol className="timeline">
+              {events.map((ev) => (
+                <li key={ev._id} className="timeline-item" data-tone={statusTone(ev.newStatus)}>
+                  <span className="timeline-dot" aria-hidden="true" />
+                  <div className="timeline-body">
+                    <div className="timeline-head">
+                      <span className="role-tag">{String(ev.eventType).replaceAll('_', ' ')}</span>
+                      <time className="timeline-time tabular" dateTime={ev.createdAt}>
+                        {format(new Date(ev.createdAt), 'MMM d, yyyy · HH:mm')}
+                      </time>
+                    </div>
+                    <div className="timeline-transition">
+                      {ev.previousStatus || '—'} → <strong>{ev.newStatus || '—'}</strong>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
           )}
         </section>
       </div>

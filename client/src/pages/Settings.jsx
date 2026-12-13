@@ -1,7 +1,16 @@
 import { useState } from 'react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Hash, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { extractErrorMessage } from '../services/api.js';
+
+function Switch({ id, label, checked, onChange }) {
+  return (
+    <label className="switch">
+      <input id={id} aria-label={label} type="checkbox" checked={checked} onChange={onChange} />
+      <span className="switch-track" aria-hidden="true" />
+    </label>
+  );
+}
 
 export default function Settings() {
   const { user, updateProfile } = useAuth();
@@ -36,8 +45,8 @@ export default function Settings() {
   }
 
   return (
-    <div className="container">
-      <div className="page-header">
+    <div className="container container-narrow">
+      <div className="page-header page-header-stacked">
         <div>
           <span className="eyebrow">Preferences</span>
           <h1>Notification Settings</h1>
@@ -47,94 +56,76 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="card" style={{ maxWidth: 660 }}>
-        {savedMessage && (
-          <div className="alert-success" role="status">
-            <CheckCircle2 size={17} />
-            <span>{savedMessage}</span>
-          </div>
-        )}
+      {savedMessage && (
+        <div className="alert alert-success" role="status">
+          <CheckCircle2 size={18} />
+          <span>{savedMessage}</span>
+        </div>
+      )}
 
-        {error && (
-          <div className="alert-error" role="alert">
-            <AlertCircle size={17} />
-            <span>{error}</span>
-          </div>
-        )}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} />
+          <span>{error}</span>
+        </div>
+      )}
 
-        <form onSubmit={handleSubmit} className="form-grid" noValidate>
-          <div
-            className="meta-tile"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '1rem',
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 600 }}>Email Digests (Resend)</div>
-              <div className="muted" style={{ fontSize: '0.84rem' }}>
-                Receive one grouped daily summary at {user?.email}
-              </div>
+      <form onSubmit={handleSubmit} noValidate>
+        <div className="group">
+          <div className="group-row">
+            <span className="group-icon" data-tone="accent" aria-hidden="true">
+              <Mail size={19} />
+            </span>
+            <div className="group-text">
+              <div className="group-title">Email Digests (Resend)</div>
+              <div className="group-desc">Receive one grouped daily summary at {user?.email}</div>
             </div>
-            <label className="toggle-switch">
-              <input
-                id="pref-email"
-                aria-label="Enable email digests"
-                type="checkbox"
-                checked={emailEnabled}
-                onChange={(e) => setEmailEnabled(e.target.checked)}
-              />
-              <span className="toggle-slider" />
-            </label>
-          </div>
-
-          <div
-            className="meta-tile"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '1rem',
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 600 }}>Slack / Discord Webhook</div>
-              <div className="muted" style={{ fontSize: '0.84rem' }}>
-                Post daily digest updates to a verified HTTPS Slack or Discord webhook
-              </div>
-            </div>
-            <label className="toggle-switch">
-              <input
-                id="pref-webhook"
-                aria-label="Enable webhook notifications"
-                type="checkbox"
-                checked={webhookEnabled}
-                onChange={(e) => setWebhookEnabled(e.target.checked)}
-              />
-              <span className="toggle-slider" />
-            </label>
-          </div>
-
-          <div className="field">
-            <label htmlFor="pref-webhook-url">Slack / Discord Webhook URL</label>
-            <input
-              id="pref-webhook-url"
-              type="url"
-              value={webhookUrl}
-              onChange={(e) => setWebhookUrl(e.target.value)}
-              placeholder="https://hooks.slack.com/services/..."
+            <Switch
+              id="pref-email"
+              label="Enable email digests"
+              checked={emailEnabled}
+              onChange={(e) => setEmailEnabled(e.target.checked)}
             />
           </div>
 
-          <div>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Saving...' : 'Save Preferences'}
-            </button>
+          <div className="group-row">
+            <span className="group-icon" data-tone="violet" aria-hidden="true">
+              <Hash size={19} />
+            </span>
+            <div className="group-text">
+              <div className="group-title">Slack / Discord Webhook</div>
+              <div className="group-desc">
+                Post daily digest updates to a verified HTTPS Slack or Discord webhook
+              </div>
+            </div>
+            <Switch
+              id="pref-webhook"
+              label="Enable webhook notifications"
+              checked={webhookEnabled}
+              onChange={(e) => setWebhookEnabled(e.target.checked)}
+            />
           </div>
-        </form>
-      </div>
+
+          <div className="group-row group-row-field">
+            <div className="field">
+              <label htmlFor="pref-webhook-url">Slack / Discord Webhook URL</label>
+              <input
+                id="pref-webhook-url"
+                type="url"
+                value={webhookUrl}
+                onChange={(e) => setWebhookUrl(e.target.value)}
+                placeholder="https://hooks.slack.com/services/..."
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="form-actions form-actions-start">
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? 'Saving...' : 'Save Preferences'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import GoogleAuthButton from '../../src/components/GoogleAuthButton.jsx';
 
 const mockAuthenticateWithRedirect = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('@clerk/clerk-react', () => ({
+vi.mock('@clerk/react/legacy', () => ({
   useSignIn: () => ({
     isLoaded: true,
     signIn: {

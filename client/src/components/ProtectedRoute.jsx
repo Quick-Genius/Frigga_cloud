@@ -7,7 +7,8 @@ export default function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="container">
+      <div className="page-loader" aria-busy="true">
+        <span className="spinner" aria-hidden="true" />
         <p className="muted">Verifying session...</p>
       </div>
     );

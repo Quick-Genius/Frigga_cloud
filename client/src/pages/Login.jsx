@@ -1,146 +1,27 @@
-import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  AlertCircle,
-  ArrowLeft,
-  ArrowRight,
-  Eye,
-  EyeOff,
-  Lock,
-  Mail,
-  ShieldCheck,
-} from 'lucide-react';
-import { useAuth } from '../context/AuthContext.jsx';
-import GoogleAuthButton from '../components/GoogleAuthButton.jsx';
-import { extractErrorMessage } from '../services/api.js';
+import { useLocation } from 'react-router-dom';
+import AuthShell from '../components/AuthShell.jsx';
+import AuthUnavailable from '../components/auth/AuthUnavailable.jsx';
+import SignInForm from '../components/auth/SignInForm.jsx';
+import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
 
+/** Sign-in screen. Our UI, Clerk underneath. */
 export default function Login() {
-  const { login } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
+  const clerkAvailable = useClerkAvailable();
   const redirectTo = location.state?.from?.pathname || '/items';
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
-
-    if (!email.trim() || !password) {
-      setError('Email and password are required');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await login(email.trim(), password);
-      navigate(redirectTo, { replace: true });
-    } catch (err) {
-      setError(extractErrorMessage(err, 'Unable to sign in'));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   return (
-    <div className="auth-simple-wrap">
-      <div className="auth-simple-card">
-        <div className="auth-card-header">
-          <div className="auth-emblem" aria-hidden="true">
-            <ShieldCheck size={22} />
+    <AuthShell>
+      {clerkAvailable ? (
+        <SignInForm redirectTo={redirectTo} />
+      ) : (
+        <>
+          <div className="auth-heading">
+            <h1>Sign in to ExpiryWatch</h1>
           </div>
-          <h1>Sign in to ExpiryWatch</h1>
-          <p className="auth-subtitle">Welcome back. Enter your credentials to continue.</p>
-        </div>
-
-        {error && (
-          <div className="alert-error" role="alert">
-            <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <GoogleAuthButton onError={setError} />
-
-        <form onSubmit={handleSubmit} className="form-grid" noValidate>
-          <div className="field">
-            <label htmlFor="login-email">Email</label>
-            <div className="input-action-wrap">
-              <Mail size={16} className="input-leading-icon" />
-              <input
-                id="login-email"
-                className="auth-input"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                autoComplete="email"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="field">
-            <label htmlFor="login-password">Password</label>
-            <div className="input-action-wrap">
-              <Lock size={16} className="input-leading-icon" />
-              <input
-                id="login-password"
-                className="auth-input"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete="current-password"
-                required
-              />
-              <button
-                type="button"
-                className="input-trailing-btn"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide characters' : 'Reveal characters'}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="btn btn-primary btn-lg"
-            style={{ height: 48, marginTop: '0.25rem' }}
-            disabled={submitting}
-          >
-            {submitting ? 'Signing in...' : 'Sign In'}
-            {!submitting && <ArrowRight size={16} />}
-          </button>
-        </form>
-
-        <div className="auth-divider" />
-
-        <p
-          className="muted"
-          style={{
-            margin: 0,
-            fontSize: '0.88rem',
-            textAlign: 'center',
-          }}
-        >
-          New to ExpiryWatch?{' '}
-          <Link to="/register" style={{ fontWeight: 600, color: 'var(--ink)' }}>
-            Create an account
-          </Link>
-        </p>
-      </div>
-
-      <Link to="/" className="auth-back-link">
-        <ArrowLeft size={14} />
-        Back to home
-      </Link>
-    </div>
+          <AuthUnavailable />
+        </>
+      )}
+    </AuthShell>
   );
 }

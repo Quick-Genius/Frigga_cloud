@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Lock } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
+import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
+import Skeleton from '../components/Skeleton.jsx';
 
 const INITIAL_FORM = {
   name: '',
@@ -13,6 +15,20 @@ const INITIAL_FORM = {
   renewalUrl: '',
   notes: '',
 };
+
+const TYPE_CHOICES = [
+  { value: 'ssl', title: 'SSL certificate', hint: 'Auto-checked' },
+  { value: 'domain', title: 'Domain', hint: 'Registration' },
+  { value: 'api_key', title: 'API key', hint: 'Token or secret' },
+  { value: 'subscription', title: 'Subscription', hint: 'Plan or seat' },
+  { value: 'other', title: 'Other', hint: 'Any license' },
+];
+
+const CRITICALITY_CHOICES = [
+  { value: 'low', title: 'Low', hint: '30d / 7d' },
+  { value: 'medium', title: 'Medium', hint: '30d / 7d' },
+  { value: 'high', title: 'High', hint: '45d / 14d' },
+];
 
 export default function ItemForm() {
   const { id } = useParams();
@@ -113,8 +129,11 @@ export default function ItemForm() {
 
   if (loading) {
     return (
-      <div className="container">
-        <p className="muted">Loading item...</p>
+      <div className="container container-narrow" aria-busy="true">
+        <span className="sr-only">Loading item...</span>
+        <Skeleton width={140} height={16} />
+        <Skeleton width={300} height={34} style={{ marginTop: 14 }} />
+        <Skeleton className="skeleton-block" height={420} radius={24} style={{ marginTop: 28 }} />
       </div>
     );
   }
@@ -122,155 +141,182 @@ export default function ItemForm() {
   const isSsl = form.type === 'ssl';
 
   return (
-    <div className="container">
-      <div className="page-header">
+    <div className="container container-narrow">
+      <Link to="/items" className="back-link">
+        <ArrowLeft size={16} />
+        Back to Items
+      </Link>
+
+      <div className="page-header page-header-stacked">
         <div>
-          <span className="eyebrow">{isEdit ? 'Update Asset' : 'New Asset'}</span>
+          <span className="eyebrow">{isEdit ? 'Update asset' : 'New asset'}</span>
           <h1>{isEdit ? 'Edit Item' : 'Add Tracked Item'}</h1>
           <p className="page-subtitle">
             Configure renewal tracking, criticality thresholds, and automated TLS inspection.
           </p>
         </div>
-        <Link to="/items" className="btn btn-secondary">
-          <ArrowLeft size={15} />
-          Back to Items
-        </Link>
       </div>
 
-      <div className="card" style={{ maxWidth: 720 }}>
+      <form onSubmit={handleSubmit} noValidate>
         {error && (
-          <div className="alert-error" role="alert">
-            <AlertCircle size={17} />
+          <div className="alert alert-error" role="alert">
+            <AlertCircle size={18} />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="form-grid" noValidate>
-          <div className="field">
-            <label htmlFor="item-name">Name</label>
-            <input
-              id="item-name"
-              type="text"
-              value={form.name}
-              onChange={(e) => updateField('name', e.target.value)}
-              placeholder="Production API TLS Certificate"
-              required
-            />
-          </div>
-
-          <div className="form-row-2">
+        <div className="card form-card">
+          <section className="form-section">
             <div className="field">
-              <label htmlFor="item-type">Type</label>
-              <select
-                id="item-type"
-                value={form.type}
-                onChange={(e) => updateField('type', e.target.value)}
-              >
-                <option value="ssl">SSL Certificate (auto-checked)</option>
-                <option value="domain">Domain Registration</option>
-                <option value="api_key">API Key / Token</option>
-                <option value="subscription">Subscription</option>
-                <option value="other">Other License</option>
-              </select>
+              <label htmlFor="item-name">Name</label>
+              <input
+                id="item-name"
+                className="input-lg"
+                type="text"
+                value={form.name}
+                onChange={(e) => updateField('name', e.target.value)}
+                placeholder="Production API TLS Certificate"
+                required
+              />
             </div>
 
-            <div className="field">
-              <label htmlFor="item-criticality">Criticality</label>
-              <select
-                id="item-criticality"
-                value={form.criticality}
-                onChange={(e) => updateField('criticality', e.target.value)}
-              >
-                <option value="low">Low (30d / 7d)</option>
-                <option value="medium">Medium (30d / 7d)</option>
-                <option value="high">High (45d / 14d)</option>
-              </select>
-            </div>
-          </div>
-
-          {isSsl && (
-            <div className="ssl-panel">
-              <div
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}
-              >
-                <Lock size={15} color="var(--accent)" />
-                <span>TLS Endpoint Target</span>
-              </div>
-              <div className="form-row-2">
-                <div className="field">
-                  <label htmlFor="item-hostname">Hostname</label>
-                  <input
-                    id="item-hostname"
-                    type="text"
-                    value={form.hostname}
-                    onChange={(e) => updateField('hostname', e.target.value)}
-                    placeholder="api.example.com"
-                    required
-                  />
-                </div>
-
-                <div className="field">
-                  <label htmlFor="item-port">TLS Port</label>
-                  <select
-                    id="item-port"
-                    value={form.port}
-                    onChange={(e) => updateField('port', e.target.value)}
+            <fieldset className="choice-group">
+              <legend>Type</legend>
+              <div className="choice-grid choice-grid-5">
+                {TYPE_CHOICES.map((choice) => (
+                  <label
+                    key={choice.value}
+                    className={`choice ${form.type === choice.value ? 'checked' : ''}`}
                   >
-                    <option value="443">443 (HTTPS)</option>
-                    <option value="8443">8443 (Alt HTTPS)</option>
-                  </select>
+                    <input
+                      type="radio"
+                      name="item-type"
+                      value={choice.value}
+                      checked={form.type === choice.value}
+                      onChange={() => updateField('type', choice.value)}
+                    />
+                    <AssetTypeIcon type={choice.value} />
+                    <span className="choice-title">{choice.title}</span>
+                    <span className="choice-hint">{choice.hint}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            {isSsl && (
+              <div className="ssl-panel">
+                <div className="ssl-panel-head">
+                  <Lock size={16} />
+                  <span>TLS Endpoint Target</span>
+                </div>
+                <div className="form-row-2">
+                  <div className="field">
+                    <label htmlFor="item-hostname">Hostname</label>
+                    <input
+                      id="item-hostname"
+                      type="text"
+                      value={form.hostname}
+                      onChange={(e) => updateField('hostname', e.target.value)}
+                      placeholder="api.example.com"
+                      required
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="item-port">TLS Port</label>
+                    <select
+                      id="item-port"
+                      value={form.port}
+                      onChange={(e) => updateField('port', e.target.value)}
+                    >
+                      <option value="443">443 (HTTPS)</option>
+                      <option value="8443">8443 (Alt HTTPS)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </section>
 
-          <div className="form-row-2">
+          <section className="form-section">
+            <div className="form-row-2">
+              <div className="field">
+                <label htmlFor="item-expires">
+                  {isSsl ? 'Expiry Date (optional — auto-fetched via Check Now)' : 'Expiry Date'}
+                </label>
+                <input
+                  id="item-expires"
+                  type="date"
+                  value={form.expiresAt}
+                  onChange={(e) => updateField('expiresAt', e.target.value)}
+                  required={!isSsl}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="item-renewal-url">Renewal URL (optional)</label>
+                <input
+                  id="item-renewal-url"
+                  type="url"
+                  value={form.renewalUrl}
+                  onChange={(e) => updateField('renewalUrl', e.target.value)}
+                  placeholder="https://dash.cloudflare.com/..."
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="form-section">
+            <fieldset className="choice-group">
+              <legend>Criticality</legend>
+              <p className="choice-help">
+                Higher criticality starts warning you earlier. Hints show expiring soon / critical
+                thresholds.
+              </p>
+              <div className="choice-grid choice-grid-3">
+                {CRITICALITY_CHOICES.map((choice) => (
+                  <label
+                    key={choice.value}
+                    className={`choice choice-compact ${
+                      form.criticality === choice.value ? 'checked' : ''
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="item-criticality"
+                      value={choice.value}
+                      checked={form.criticality === choice.value}
+                      onChange={() => updateField('criticality', choice.value)}
+                    />
+                    <span className="choice-title">{choice.title}</span>
+                    <span className="choice-hint tabular">{choice.hint}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
             <div className="field">
-              <label htmlFor="item-expires">
-                {isSsl ? 'Expiry Date (optional — auto-fetched via Check Now)' : 'Expiry Date'}
-              </label>
-              <input
-                id="item-expires"
-                type="date"
-                value={form.expiresAt}
-                onChange={(e) => updateField('expiresAt', e.target.value)}
-                required={!isSsl}
+              <label htmlFor="item-notes">Notes (optional)</label>
+              <textarea
+                id="item-notes"
+                rows={3}
+                value={form.notes}
+                onChange={(e) => updateField('notes', e.target.value)}
+                placeholder="Renewal owner, billing account, or rotation instructions..."
               />
             </div>
+          </section>
 
-            <div className="field">
-              <label htmlFor="item-renewal-url">Renewal URL (optional)</label>
-              <input
-                id="item-renewal-url"
-                type="url"
-                value={form.renewalUrl}
-                onChange={(e) => updateField('renewalUrl', e.target.value)}
-                placeholder="https://dash.cloudflare.com/..."
-              />
-            </div>
-          </div>
-
-          <div className="field">
-            <label htmlFor="item-notes">Notes (optional)</label>
-            <textarea
-              id="item-notes"
-              rows={3}
-              value={form.notes}
-              onChange={(e) => updateField('notes', e.target.value)}
-              placeholder="Renewal owner, billing account, or rotation instructions..."
-            />
-          </div>
-
-          <div style={{ display: 'flex', gap: '0.75rem', paddingTop: '0.25rem' }}>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Item'}
-            </button>
+          <div className="form-actions">
             <Link to="/items" className="btn btn-secondary">
               Cancel
             </Link>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Item'}
+            </button>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   );
 }

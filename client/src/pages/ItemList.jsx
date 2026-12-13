@@ -1,14 +1,43 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Edit, Plus, Search, ShieldOff, Trash2 } from 'lucide-react';
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  FileText,
+  Globe,
+  KeyRound,
+  LayoutGrid,
+  Lock,
+  Pencil,
+  Plus,
+  Search,
+  ShieldOff,
+  Trash2,
+} from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
 import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
+import Skeleton from '../components/Skeleton.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { formatDateShort, formatRelativeExpiry } from '../utils/dateFormat.js';
+import { statusTone, typeLabel } from '../utils/assetTypes.js';
 
 const STATUS_OPTIONS = ['OK', 'Expiring soon', 'Critical', 'Expired', 'Unknown'];
-const TYPE_OPTIONS = ['ssl', 'domain', 'api_key', 'subscription', 'other'];
 const CRITICALITY_OPTIONS = ['low', 'medium', 'high'];
+
+const TYPE_FILTERS = [
+  { value: '', label: 'All', icon: LayoutGrid },
+  { value: 'ssl', label: 'SSL', icon: Lock },
+  { value: 'domain', label: 'Domains', icon: Globe },
+  { value: 'api_key', label: 'API keys', icon: KeyRound },
+  { value: 'subscription', label: 'Subscriptions', icon: CreditCard },
+  { value: 'other', label: 'Other', icon: FileText },
+];
+
+function capitalize(value = '') {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 
 export default function ItemList() {
   const [searchParams] = useSearchParams();
@@ -73,28 +102,52 @@ export default function ItemList() {
     }
   }
 
+  const hasFilters = Boolean(
+    filters.search.trim() || filters.status || filters.type || filters.criticality
+  );
+
   return (
     <div className="container">
       <div className="page-header">
         <div>
-          <span className="eyebrow">Asset Inventory</span>
+          <span className="eyebrow">Asset inventory</span>
           <h1>Tracked Items</h1>
           <p className="page-subtitle">
             Monitor upcoming renewals across SSL certificates, domains, API keys, and licenses.
           </p>
         </div>
         <Link to="/items/new" className="btn btn-primary">
-          <Plus size={16} />
+          <Plus size={17} strokeWidth={2.5} />
           Add Item
         </Link>
       </div>
 
-      <div className="card">
-        <div className="filters-bar">
-          <div className="field">
-            <label htmlFor="filter-search">Search</label>
+      <div className="chip-bar" role="group" aria-label="Filter by type">
+        {TYPE_FILTERS.map(({ value, label, icon: Icon }) => {
+          const active = filters.type === value;
+          return (
+            <button
+              key={value || 'all'}
+              type="button"
+              className={`chip ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              onClick={() => updateFilter('type', value)}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="card card-flush">
+        <div className="toolbar">
+          <div className="field field-search">
+            <label htmlFor="filter-search" className="sr-only">
+              Search
+            </label>
             <div className="input-icon-wrap">
-              <Search size={15} />
+              <Search size={17} />
               <input
                 id="filter-search"
                 type="search"
@@ -122,22 +175,6 @@ export default function ItemList() {
           </div>
 
           <div className="field">
-            <label htmlFor="filter-type">Type</label>
-            <select
-              id="filter-type"
-              value={filters.type}
-              onChange={(e) => updateFilter('type', e.target.value)}
-            >
-              <option value="">All types</option>
-              {TYPE_OPTIONS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
             <label htmlFor="filter-criticality">Criticality</label>
             <select
               id="filter-criticality"
@@ -147,7 +184,7 @@ export default function ItemList() {
               <option value="">All levels</option>
               {CRITICALITY_OPTIONS.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {capitalize(c)}
                 </option>
               ))}
             </select>
@@ -168,98 +205,113 @@ export default function ItemList() {
         </div>
 
         {error && (
-          <div className="alert-error" role="alert">
-            <AlertCircle size={17} />
+          <div className="alert alert-error alert-inset" role="alert">
+            <AlertCircle size={18} />
             <span>{error}</span>
           </div>
         )}
 
         {loading ? (
-          <p className="muted">Loading items...</p>
+          <div className="list-skeleton" aria-busy="true">
+            <span className="sr-only">Loading items...</span>
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="list-skeleton-row">
+                <Skeleton width={40} height={40} radius={12} />
+                <div className="list-skeleton-text">
+                  <Skeleton width="38%" height={14} />
+                  <Skeleton width="22%" height={11} />
+                </div>
+                <Skeleton width={88} height={24} radius={999} />
+              </div>
+            ))}
+          </div>
         ) : items.length === 0 ? (
           <div className="empty-state">
             <div className="empty-state-icon">
-              <ShieldOff size={24} />
+              <ShieldOff size={26} />
             </div>
-            <div style={{ fontWeight: 600, fontSize: '1.05rem' }}>No matching items found</div>
-            <p className="muted" style={{ margin: '0.35rem 0 1.1rem', fontSize: '0.9rem' }}>
-              Try adjusting your search or filter criteria, or add a new asset to monitor.
+            <h3>No matching items found</h3>
+            <p>
+              {hasFilters
+                ? 'Try adjusting your search or filter criteria, or add a new asset to monitor.'
+                : 'Add your first asset and ExpiryWatch will start watching its expiry date.'}
             </p>
-            <Link to="/items/new" className="btn btn-primary btn-sm">
-              <Plus size={15} />
+            <Link to="/items/new" className="btn btn-primary">
+              <Plus size={17} strokeWidth={2.5} />
               Add Item
             </Link>
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="data-table">
               <thead>
                 <tr>
                   <th>Asset</th>
-                  <th>Type</th>
                   <th>Status</th>
                   <th>Criticality</th>
                   <th>Expires</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th className="th-actions">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item) => (
                   <tr key={item._id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                    <td className="cell-asset">
+                      <div className="asset-cell">
                         <AssetTypeIcon type={item.type} />
-                        <div>
-                          <Link to={`/items/${item._id}`} style={{ fontWeight: 600 }}>
+                        <div className="asset-cell-text">
+                          <Link to={`/items/${item._id}`} className="row-title stretched-link">
                             {item.name}
                           </Link>
-                          {item.hostname && (
-                            <div className="muted mono" style={{ fontSize: '0.78rem' }}>
-                              {item.hostname}:{item.port || 443}
-                            </div>
-                          )}
+                          <span className="row-sub">
+                            {typeLabel(item.type)}
+                            {item.hostname && (
+                              <>
+                                {' · '}
+                                <span className="mono">
+                                  {item.hostname}:{item.port || 443}
+                                </span>
+                              </>
+                            )}
+                          </span>
                         </div>
                       </div>
                     </td>
-                    <td
-                      style={{ textTransform: 'uppercase', fontSize: '0.78rem', fontWeight: 600 }}
-                    >
-                      <span className="role-tag">{item.type}</span>
-                    </td>
-                    <td>
+                    <td className="cell-status">
                       <StatusBadge status={item.status} />
-                      {item.lastCheckError && (
-                        <div style={{ fontSize: '0.76rem', color: 'var(--danger)', marginTop: 4 }}>
-                          Check failed
-                        </div>
-                      )}
+                      {item.lastCheckError && <div className="cell-error">Check failed</div>}
                     </td>
-                    <td style={{ textTransform: 'capitalize', fontWeight: 500 }}>
-                      {item.criticality}
+                    <td className="cell-criticality">
+                      <span className="crit" data-level={item.criticality}>
+                        {capitalize(item.criticality)}
+                      </span>
                     </td>
-                    <td className="tabular">
-                      <div style={{ fontWeight: 600 }}>{formatDateShort(item.expiresAt)}</div>
-                      <div className="muted" style={{ fontSize: '0.77rem' }}>
+                    <td className="cell-expires tabular">
+                      <div className="cell-date">{formatDateShort(item.expiresAt)}</div>
+                      <div className="cell-relative" data-tone={statusTone(item.status)}>
                         {formatRelativeExpiry(item.expiresAt)}
                       </div>
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem' }}>
+                    <td className="cell-actions">
+                      <div className="row-actions">
                         <Link
                           to={`/items/${item._id}/edit`}
-                          className="btn btn-secondary btn-sm"
+                          className="icon-btn"
                           aria-label={`Edit ${item.name}`}
+                          title="Edit"
                         >
-                          <Edit size={13} />
-                          Edit
+                          <Pencil size={15} />
                         </Link>
                         <button
                           type="button"
-                          className="btn btn-danger btn-sm"
+                          className="icon-btn icon-btn-danger"
                           onClick={() => handleDelete(item._id, item.name)}
                           aria-label={`Delete ${item.name}`}
+                          title="Delete"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     </td>
@@ -271,16 +323,17 @@ export default function ItemList() {
         )}
 
         <div className="pagination">
-          <span className="muted tabular" style={{ fontSize: '0.86rem' }}>
+          <span className="muted tabular">
             Page {pagination.page} of {pagination.totalPages} · {pagination.total} total
           </span>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="pagination-buttons">
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               disabled={pagination.page <= 1}
               onClick={() => updateFilter('page', pagination.page - 1)}
             >
+              <ChevronLeft size={15} />
               Previous
             </button>
             <button
@@ -290,6 +343,7 @@ export default function ItemList() {
               onClick={() => updateFilter('page', pagination.page + 1)}
             >
               Next
+              <ChevronRight size={15} />
             </button>
           </div>
         </div>

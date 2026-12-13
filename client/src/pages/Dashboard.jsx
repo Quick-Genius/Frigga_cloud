@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronRight,
   Clock,
   HelpCircle,
   Layers,
@@ -13,16 +14,131 @@ import {
 } from 'lucide-react';
 import { api, extractErrorMessage } from '../services/api.js';
 import AssetTypeIcon from '../components/AssetTypeIcon.jsx';
+import Skeleton from '../components/Skeleton.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { formatDateShort, formatRelativeExpiry } from '../utils/dateFormat.js';
+import { statusTone, typeLabel } from '../utils/assetTypes.js';
 
 const GROUP_SECTIONS = [
-  { key: 'overdue', title: 'Overdue / Expires Today', tone: 'timeframe-overdue' },
-  { key: 'thisWeek', title: 'Due Within 7 Days', tone: 'timeframe-week' },
-  { key: 'next30Days', title: 'Due Within 8–30 Days', tone: 'timeframe-month' },
-  { key: 'later', title: 'Due in 30+ Days', tone: 'timeframe-later' },
-  { key: 'unknown', title: 'Pending SSL Check (Unknown)', tone: 'timeframe-unknown' },
+  { key: 'overdue', title: 'Overdue / Expires Today', tone: 'expired' },
+  { key: 'thisWeek', title: 'Due Within 7 Days', tone: 'critical' },
+  { key: 'next30Days', title: 'Due Within 8–30 Days', tone: 'soon' },
+  { key: 'later', title: 'Due in 30+ Days', tone: 'ok' },
+  { key: 'unknown', title: 'Pending SSL Check (Unknown)', tone: 'unknown' },
 ];
+
+const RING_GAP = 1.4;
+
+function plural(count, one, many) {
+  return count === 1 ? one : many;
+}
+
+function describeHealth({ total, expired, critical, soon, unknown }) {
+  if (total === 0) {
+    return {
+      tone: 'unknown',
+      title: 'Nothing tracked yet',
+      body: 'Add your first certificate, domain, or key and ExpiryWatch will start counting down.',
+    };
+  }
+  const urgent = expired + critical;
+  if (urgent > 0) {
+    return {
+      tone: expired > 0 ? 'expired' : 'critical',
+      title: `${urgent} ${plural(urgent, 'asset needs', 'assets need')} action now`,
+      body: 'Expired and critical items are listed first. Renew these before anything else.',
+    };
+  }
+  if (soon > 0) {
+    return {
+      tone: 'soon',
+      title: `${soon} ${plural(soon, 'renewal is', 'renewals are')} coming up`,
+      body: 'Nothing is critical yet. Plan these now to stay ahead of the deadline.',
+    };
+  }
+  if (unknown > 0) {
+    return {
+      tone: 'unknown',
+      title: `${unknown} ${plural(unknown, 'asset is', 'assets are')} awaiting a first check`,
+      body: 'Run a check on pending SSL items to fetch their real expiry dates.',
+    };
+  }
+  return {
+    tone: 'ok',
+    title: 'All clear',
+    body: 'Every tracked asset is comfortably inside its safe renewal window.',
+  };
+}
+
+function HealthRing({ segments, total, percent }) {
+  let offset = 0;
+  const gap = segments.length > 1 ? RING_GAP : 0;
+
+  return (
+    <div className="ring" role="img" aria-label={`${percent}% of tracked assets are healthy`}>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle className="ring-track" cx="60" cy="60" r="50" />
+        {segments.map((seg) => {
+          const length = (seg.count / Math.max(1, total)) * 100;
+          const drawn = Math.max(length - gap, 0.01);
+          const circle = (
+            <circle
+              key={seg.tone}
+              className="ring-seg"
+              data-tone={seg.tone}
+              cx="60"
+              cy="60"
+              r="50"
+              pathLength="100"
+              strokeDasharray={`${drawn} ${100 - drawn}`}
+              strokeDashoffset={-offset - gap / 2}
+              transform="rotate(-90 60 60)"
+            />
+          );
+          offset += length;
+          return circle;
+        })}
+      </svg>
+      <div className="ring-center" aria-hidden="true">
+        {total === 0 ? (
+          <strong>—</strong>
+        ) : (
+          <strong className="tabular">
+            {percent}
+            <small>%</small>
+          </strong>
+        )}
+        <span>{total === 0 ? 'no data' : 'healthy'}</span>
+      </div>
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="container" aria-busy="true">
+      <span className="sr-only">Loading dashboard...</span>
+      <div className="page-header">
+        <div>
+          <Skeleton width={120} height={14} />
+          <Skeleton width={280} height={34} style={{ marginTop: 12 }} />
+        </div>
+      </div>
+      <div className="dash-top">
+        <Skeleton className="skeleton-block" height={236} radius={24} />
+        <div className="stat-grid">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="skeleton-block" height={110} radius={20} />
+          ))}
+        </div>
+      </div>
+      <div className="two-col">
+        <Skeleton className="skeleton-block" height={340} radius={24} />
+        <Skeleton className="skeleton-block" height={340} radius={24} />
+      </div>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
@@ -48,18 +164,14 @@ export default function Dashboard() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="container">
-        <p className="muted">Loading dashboard...</p>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (error) {
     return (
       <div className="container">
-        <div className="alert-error" role="alert">
-          <AlertCircle size={17} />
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} />
           <span>{error}</span>
         </div>
       </div>
@@ -69,247 +181,201 @@ export default function Dashboard() {
   const counts = stats?.counts || {};
   const total = counts.total ?? 0;
   const okCount = counts.OK ?? 0;
+  const soonCount = counts['Expiring soon'] ?? 0;
+  const criticalCount = counts.Critical ?? 0;
+  const expiredCount = counts.Expired ?? 0;
+  const unknownCount = counts.Unknown ?? 0;
   const healthyPct = total > 0 ? Math.round((okCount / total) * 100) : 100;
   const needsAttention = stats?.needsAttention || [];
   const upcomingGroups = stats?.upcomingGroups || {};
 
+  const health = describeHealth({
+    total,
+    expired: expiredCount,
+    critical: criticalCount,
+    soon: soonCount,
+    unknown: unknownCount,
+  });
+
   const kpiCards = [
-    { label: 'Total Tracked', value: total, color: 'var(--ink)', icon: Layers, to: '/items' },
-    {
-      label: 'Expired',
-      value: counts.Expired ?? 0,
-      color: 'var(--danger)',
-      icon: ShieldAlert,
-      to: '/items?status=Expired',
-    },
-    {
-      label: 'Critical',
-      value: counts.Critical ?? 0,
-      color: 'var(--critical)',
-      icon: AlertTriangle,
-      to: '/items?status=Critical',
-    },
+    { label: 'Total Tracked', value: total, tone: 'neutral', icon: Layers, to: '/items' },
+    { label: 'OK', value: okCount, tone: 'ok', icon: CheckCircle2, to: '/items?status=OK' },
     {
       label: 'Expiring soon',
-      value: counts['Expiring soon'] ?? 0,
-      color: 'var(--warning)',
+      value: soonCount,
+      tone: 'soon',
       icon: Clock,
       to: '/items?status=Expiring+soon',
     },
     {
-      label: 'OK',
-      value: okCount,
-      color: 'var(--success)',
-      icon: CheckCircle2,
-      to: '/items?status=OK',
+      label: 'Critical',
+      value: criticalCount,
+      tone: 'critical',
+      icon: AlertTriangle,
+      to: '/items?status=Critical',
+    },
+    {
+      label: 'Expired',
+      value: expiredCount,
+      tone: 'expired',
+      icon: ShieldAlert,
+      to: '/items?status=Expired',
     },
     {
       label: 'Unknown',
-      value: counts.Unknown ?? 0,
-      color: 'var(--unknown)',
+      value: unknownCount,
+      tone: 'unknown',
       icon: HelpCircle,
       to: '/items?status=Unknown',
     },
   ];
 
-  const barSegments = [
-    { count: okCount, color: '#10b981' },
-    { count: counts['Expiring soon'] ?? 0, color: '#f59e0b' },
-    { count: counts.Critical ?? 0, color: '#f97316' },
-    { count: counts.Expired ?? 0, color: '#ef4444' },
-    { count: counts.Unknown ?? 0, color: '#94a3b8' },
+  const ringSegments = [
+    { count: okCount, tone: 'ok' },
+    { count: soonCount, tone: 'soon' },
+    { count: criticalCount, tone: 'critical' },
+    { count: expiredCount, tone: 'expired' },
+    { count: unknownCount, tone: 'unknown' },
   ].filter((seg) => seg.count > 0);
 
   return (
     <div className="container">
       <div className="page-header">
         <div>
-          <span className="eyebrow">Portfolio Overview</span>
+          <span className="eyebrow">Portfolio overview</span>
           <h1>Expiry Dashboard</h1>
           <p className="page-subtitle">
             Real-time health across your certificates, domains, keys, and vendor licenses.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+        <div className="page-actions">
           <Link to="/items" className="btn btn-secondary">
             View All Items
           </Link>
           <Link to="/items/new" className="btn btn-primary">
-            <Plus size={16} />
+            <Plus size={17} strokeWidth={2.5} />
             Add Item
           </Link>
         </div>
       </div>
 
-      <section className="health-banner" aria-label="Portfolio health">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            flexWrap: 'wrap',
-            gap: '0.5rem',
-          }}
-        >
-          <div>
-            <span style={{ fontWeight: 700, fontSize: '0.96rem' }}>Fleet Health</span>
-            <span className="muted" style={{ marginLeft: '0.55rem', fontSize: '0.86rem' }}>
+      <div className="dash-top">
+        <section className="card health-card" aria-label="Portfolio health" data-tone={health.tone}>
+          <HealthRing segments={ringSegments} total={total} percent={healthyPct} />
+          <div className="health-copy">
+            <span className="label-sm">Fleet Health</span>
+            <h2>{health.title}</h2>
+            <p>{health.body}</p>
+            <p className="health-foot tabular">
               {okCount} of {total} assets within safe renewal window
-            </span>
+            </p>
           </div>
-          <span
-            className="tabular"
-            style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--success)' }}
-          >
-            {healthyPct}% healthy
-          </span>
-        </div>
-        <div className="health-bar-track">
-          {barSegments.map((seg, idx) => (
-            <div
-              key={idx}
-              style={{
-                width: `${(seg.count / Math.max(1, total)) * 100}%`,
-                background: seg.color,
-              }}
-            />
-          ))}
-        </div>
-      </section>
+        </section>
 
-      <section className="stats-grid" aria-label="Status counts">
-        {kpiCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link key={card.label} to={card.to} className="stat-card">
-              <div className="stat-label">
-                <span>{card.label}</span>
-                <Icon size={15} style={{ color: card.color, opacity: 0.85 }} />
-              </div>
-              <div className="stat-value" style={{ color: card.color }}>
-                {card.value}
-              </div>
-            </Link>
-          );
-        })}
-      </section>
+        <section className="stat-grid" aria-label="Status counts">
+          {kpiCards.map((card, index) => {
+            const Icon = card.icon;
+            return (
+              <Link
+                key={card.label}
+                to={card.to}
+                className="stat-tile"
+                data-tone={card.tone}
+                style={{ '--i': index }}
+              >
+                <span className="stat-icon">
+                  <Icon size={18} />
+                </span>
+                <span className="stat-value tabular">{card.value}</span>
+                <span className="stat-label">{card.label}</span>
+              </Link>
+            );
+          })}
+        </section>
+      </div>
 
       <div className="two-col">
-        <section className="card">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: '1rem',
-            }}
-          >
+        <section className="card panel">
+          <div className="panel-head">
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Needs Attention</h2>
-              <p className="muted" style={{ margin: '0.15rem 0 0', fontSize: '0.84rem' }}>
-                Assets expired, critical, expiring soon, or awaiting TLS check.
-              </p>
+              <h2>Needs Attention</h2>
+              <p>Assets expired, critical, expiring soon, or awaiting TLS check.</p>
             </div>
-            <Link to="/items" style={{ fontSize: '0.84rem', fontWeight: 600 }}>
-              All items <ArrowRight size={13} style={{ verticalAlign: 'middle' }} />
+            <Link to="/items" className="link-arrow">
+              All items <ArrowRight size={14} />
             </Link>
           </div>
 
           {needsAttention.length === 0 ? (
-            <div className="empty-state" style={{ padding: '2rem 1rem' }}>
-              <div className="empty-state-icon" style={{ color: 'var(--success)' }}>
-                <CheckCircle2 size={24} />
+            <div className="empty-state empty-state-compact">
+              <div className="empty-state-icon" data-tone="ok">
+                <CheckCircle2 size={26} />
               </div>
-              <div style={{ fontWeight: 600 }}>Everything looks healthy</div>
-              <p className="muted" style={{ margin: '0.25rem 0 0', fontSize: '0.88rem' }}>
-                All tracked items are currently within safe expiration thresholds.
-              </p>
+              <h3>Everything looks healthy</h3>
+              <p>All tracked items are currently within safe expiration thresholds.</p>
             </div>
           ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Asset</th>
-                    <th>Status</th>
-                    <th>Expires</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {needsAttention.map((item) => (
-                    <tr key={item._id}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                          <AssetTypeIcon type={item.type} />
-                          <div>
-                            <Link to={`/items/${item._id}`} style={{ fontWeight: 600 }}>
-                              {item.name}
-                            </Link>
-                            <div className="muted" style={{ fontSize: '0.78rem' }}>
-                              {item.hostname ? `${item.hostname}:${item.port || 443}` : item.type}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td>
-                        <StatusBadge status={item.status} />
-                      </td>
-                      <td className="tabular">
-                        <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
-                          {formatDateShort(item.expiresAt)}
-                        </div>
-                        <div className="muted" style={{ fontSize: '0.76rem' }}>
-                          {formatRelativeExpiry(item.expiresAt)}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="row-list">
+              {needsAttention.map((item) => (
+                <li key={item._id}>
+                  <Link to={`/items/${item._id}`} className="row-link">
+                    <AssetTypeIcon type={item.type} />
+                    <span className="row-main">
+                      <span className="row-title">{item.name}</span>
+                      <span className="row-sub">
+                        {item.hostname
+                          ? `${item.hostname}:${item.port || 443}`
+                          : typeLabel(item.type)}
+                      </span>
+                    </span>
+                    <span className="row-end">
+                      <StatusBadge status={item.status} />
+                      <span className="row-meta tabular" data-tone={statusTone(item.status)}>
+                        {formatRelativeExpiry(item.expiresAt)}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="row-chevron" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
 
-        <section className="card">
-          <div style={{ marginBottom: '1rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Grouped by Timeframe</h2>
-            <p className="muted" style={{ margin: '0.15rem 0 0', fontSize: '0.84rem' }}>
-              Renewal horizon organized by urgency window.
-            </p>
+        <section className="card panel">
+          <div className="panel-head">
+            <div>
+              <h2>Grouped by Timeframe</h2>
+              <p>Renewal horizon organized by urgency window.</p>
+            </div>
           </div>
 
-          <div style={{ display: 'grid', gap: '0.8rem' }}>
+          <div className="timeframes">
             {GROUP_SECTIONS.map((section) => {
               const groupItems = upcomingGroups[section.key] || [];
               return (
-                <div key={section.key} className={`timeframe-card ${section.tone}`}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontWeight: 600,
-                      fontSize: '0.9rem',
-                    }}
-                  >
-                    <span>{section.title}</span>
-                    <span className="role-tag tabular">{groupItems.length}</span>
+                <div
+                  key={section.key}
+                  className="timeframe"
+                  data-tone={section.tone}
+                  data-empty={groupItems.length === 0}
+                >
+                  <div className="timeframe-head">
+                    <span className="timeframe-dot" aria-hidden="true" />
+                    <span className="timeframe-title">{section.title}</span>
+                    <span className="count-chip tabular">{groupItems.length}</span>
                   </div>
                   {groupItems.length > 0 && (
                     <ul className="timeframe-list">
                       {groupItems.map((item) => (
-                        <li key={item._id} className="timeframe-item">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <Link to={`/items/${item._id}`} style={{ fontWeight: 600 }}>
-                              {item.name}
-                            </Link>
-                            <span className="muted" style={{ fontSize: '0.78rem' }}>
-                              ({item.type})
+                        <li key={item._id}>
+                          <Link to={`/items/${item._id}`} className="timeframe-item">
+                            <span className="timeframe-name">{item.name}</span>
+                            <span className="timeframe-type">{typeLabel(item.type)}</span>
+                            <span className="timeframe-date tabular">
+                              {formatDateShort(item.expiresAt)}
                             </span>
-                          </div>
-                          <span className="muted tabular" style={{ fontSize: '0.82rem' }}>
-                            {formatDateShort(item.expiresAt)}
-                          </span>
+                          </Link>
                         </li>
                       ))}
                     </ul>

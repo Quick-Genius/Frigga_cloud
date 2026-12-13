@@ -42,27 +42,18 @@ export function AuthProvider({ children }) {
     refreshUser();
   }, [refreshUser]);
 
-  const login = useCallback(
-    async (email, password) => {
-      const res = await api.post('/auth/login', { email, password });
-      persistSession(res.data.token, res.data.user);
-      return res.data.user;
-    },
-    [persistSession]
-  );
-
-  const register = useCallback(
-    async ({ email, password }) => {
-      const res = await api.post('/auth/register', { email, password });
-      persistSession(res.data.token, res.data.user);
-      return res.data.user;
-    },
-    [persistSession]
-  );
-
   const loginWithClerk = useCallback(
     async (clerkToken) => {
       const res = await api.post('/auth/clerk', { token: clerkToken });
+      persistSession(res.data.token, res.data.user);
+      return res.data.user;
+    },
+    [persistSession]
+  );
+
+  const loginWithPassword = useCallback(
+    async (email, password) => {
+      const res = await api.post('/auth/login', { email, password });
       persistSession(res.data.token, res.data.user);
       return res.data.user;
     },
@@ -82,9 +73,8 @@ export function AuthProvider({ children }) {
         token,
         loading,
         isAuthenticated: Boolean(user && token),
-        login,
-        register,
         loginWithClerk,
+        loginWithPassword,
         logout,
         refreshUser,
         updateProfile,

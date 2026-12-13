@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth as useClerkAuth } from '@clerk/clerk-react';
-import { AlertCircle, ShieldCheck } from 'lucide-react';
+import { useAuth as useClerkAuth } from '@clerk/react';
+import { AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { extractErrorMessage } from '../services/api.js';
+import AuthShell from '../components/AuthShell.jsx';
+import { describeAuthError } from '../hooks/useFinishSignIn.js';
 
 export default function SsoComplete() {
   const { isLoaded, isSignedIn, getToken } = useClerkAuth();
@@ -31,27 +32,21 @@ export default function SsoComplete() {
         navigate('/items', { replace: true });
       } catch (err) {
         started.current = false;
-        setError(extractErrorMessage(err, 'Unable to complete Google sign-in'));
+        setError(describeAuthError(err, 'Unable to complete Google sign-in'));
       }
     })();
   }, [isLoaded, isSignedIn, getToken, loginWithClerk, navigate]);
 
   return (
-    <div className="auth-simple-wrap">
-      <div className="auth-simple-card" style={{ textAlign: 'center' }}>
-        <div className="auth-emblem" aria-hidden="true">
-          <ShieldCheck size={22} />
-        </div>
+    <AuthShell solo>
+      <div className="auth-status">
+        {!error && <span className="spinner spinner-lg" aria-hidden="true" />}
         <h1>{error ? 'Sign-in could not complete' : 'Finalizing your session'}</h1>
 
         {error ? (
           <>
-            <div
-              className="alert-error"
-              role="alert"
-              style={{ marginTop: '1rem', textAlign: 'left' }}
-            >
-              <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div className="alert alert-error" role="alert">
+              <AlertCircle size={18} />
               <span>{error}</span>
             </div>
             <Link to="/login" className="btn btn-primary btn-lg">
@@ -62,6 +57,6 @@ export default function SsoComplete() {
           <p className="auth-subtitle">Preparing your ExpiryWatch workspace...</p>
         )}
       </div>
-    </div>
+    </AuthShell>
   );
 }
