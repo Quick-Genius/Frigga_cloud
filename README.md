@@ -6,9 +6,10 @@
 
 ## Features & Functionality
 
-- **Landing Page:** Clean hero page at `/` ("Never miss a renewal again.") with Get Started / Sign In calls to action (Open Dashboard when signed in), a dashboard preview, and feature cards for live SSL checks, priority windows, and daily digests.
-- **JWT Authentication & Role Scoping:** Secure registration/login with `bcryptjs` password hashing and `jsonwebtoken` bearer tokens. `member` users manage their own items; `admin` users can view all items and trigger manual daily job runs.
+- **Landing Page & Integrations Hub:** Hero page at `/` ("Never miss a renewal again.") and `/integrations` hub featuring active Push via API key management alongside upcoming cloud connectors.
+- **Clerk + JWT Authentication & Role Scoping:** Supports Clerk Core 3 (`@clerk/react` + `@clerk/express`, including Google OAuth) exchanged via `POST /auth/clerk`, plus local `bcryptjs` + `jsonwebtoken` fallback. `member` users manage their own items and API keys; `admin` users can view all items and trigger manual daily job runs.
 - **Tracked Asset Management (CRUD):** Track `ssl`, `domain`, `api_key`, `subscription`, and `other` items with criticality levels (`low`, `medium`, `high`), renewal URLs, and notes. Server-side search, filtering (`status`, `type`, `criticality`), sorting by soonest expiry, and pagination.
+- **Push API for CI/CD Automation:** Create scoped `ew_live_` API keys (SHA-256 hashed at rest, max 5 active per user) and push single or batch items (up to 50) to `POST /v1/ingest/items` with idempotent `(owner, externalId)` upserts, partial success reporting, and per-key rate limiting (`60 req/min`).
 - **Criticality-Aware Status Engine:** Computes `OK`, `Expiring soon`, `Critical`, `Expired`, and `Unknown` using UTC start-of-day truncation:
   - **Low / Medium criticality:** `Expiring soon` ≤ 30 days, `Critical` ≤ 7 days, `Expired` ≤ 0 days.
   - **High criticality:** `Expiring soon` ≤ 45 days, `Critical` ≤ 14 days, `Expired` ≤ 0 days.
@@ -47,25 +48,25 @@ flowchart LR
 ```text
 ├── client/                  # React + Vite frontend
 │   ├── src/
-│   │   ├── components/      # Navbar, ProtectedRoute, StatusBadge
-│   │   ├── context/         # AuthContext (JWT + user session)
-│   │   ├── pages/           # Landing, Dashboard, ItemList, ItemForm, ItemDetail, Login, Register, Settings
+│   │   ├── components/      # Navbar, ProtectedRoute, StatusBadge, AuthShell, GoogleAuthButton
+│   │   ├── context/         # AuthContext (JWT + Clerk session sync), ClerkBridgeContext
+│   │   ├── pages/           # Landing, Dashboard, Integrations, ItemList, ItemForm, ItemDetail, Settings, SettingsApiKeys, auth pages
 │   │   └── services/        # Axios API wrapper + error extractor
-│   └── test/                # Vitest + React Testing Library tests
+│   └── test/                # Vitest + React Testing Library tests (12 files, 21 tests)
 ├── server/                  # Node + Express 5 backend
 │   ├── src/
 │   │   ├── config/          # env validation & MongoDB connection
 │   │   ├── controllers/     # auth, item, dashboard, job controllers
-│   │   ├── middleware/      # auth, role, validate, rateLimit, error handler
-│   │   ├── models/          # User, Item, ItemEvent, JobRun
-│   │   ├── routes/          # auth, items, dashboard, internal
-│   │   ├── services/        # auth, item, dashboard, statusEngine, sslChecker, job, notifier
+│   │   ├── middleware/      # auth, apiKeyAuth, role, validate, rateLimit, error handler
+│   │   ├── models/          # User, ApiKey, Item, ItemEvent, JobRun
+│   │   ├── routes/          # auth, items, dashboard, internal, api-keys, ingest
+│   │   ├── services/        # auth, item, ingest, dashboard, statusEngine, sslChecker, job, notifier
 │   │   ├── utils/           # AppError, webhook/URL validation
 │   │   └── validations/     # Zod request schemas
-│   └── test/                # Unit tests + Supertest/mongodb-memory-server API tests
+│   └── test/                # Unit + Supertest/mongodb-memory-server API tests (13 files, 60 tests)
 ├── seed.js                  # Demo data seeder (all 5 statuses + public SSL host)
 ├── docker-compose.yml       # Node 22 server + Mongo 7 containers
-├── CODE0_LOG.md             # Documented Code0 AI development activities
+├── CODE0_LOG.md             # Honest AI usage log (Code0 + Gemini/Antigravity QA)
 └── .github/workflows/ci.yml # Lint, server tests, client tests, and build CI
 ```
 
@@ -73,22 +74,121 @@ flowchart LR
 
 ## API Endpoint Table
 
-| Method   | Endpoint                         | Auth             | Description                                                               |
-| -------- | -------------------------------- | ---------------- | ------------------------------------------------------------------------- |
-| `GET`    | `/health`                        | Public           | Health check (`200 { status: "ok" }`)                                     |
-| `POST`   | `/auth/register`                 | Public           | Register a new member account, returns JWT + user                         |
-| `POST`   | `/auth/login`                    | Public           | Authenticate user, returns JWT + user                                     |
-| `GET`    | `/auth/me`                       | JWT              | Get authenticated user profile                                            |
-| `PATCH`  | `/auth/me`                       | JWT              | Update `webhookUrl` (Slack/Discord HTTPS) and notification prefs          |
-| `GET`    | `/dashboard/stats`               | JWT              | Aggregated status counts, `needsAttention`, and timeframe buckets         |
-| `GET`    | `/items`                         | JWT              | Paginated, filtered, searched, sorted list (owner-scoped; admin sees all) |
-| `POST`   | `/items`                         | JWT              | Create item (`ssl` requires `hostname`; non-SSL requires `expiresAt`)     |
-| `GET`    | `/items/:id`                     | JWT              | Get item details + latest 50 `ItemEvent` history rows (404 if not owner)  |
-| `PUT`    | `/items/:id`                     | JWT              | Update item; forward `expiresAt` logs `renewed` and resets milestones     |
-| `DELETE` | `/items/:id`                     | JWT              | Delete item and cascade-delete its `ItemEvent` history                    |
-| `POST`   | `/items/:id/check-now`           | JWT + Rate Limit | Run SSRF-guarded live TLS certificate check for an SSL item               |
-| `POST`   | `/internal/jobs/daily-run`       | `X-JOB-SECRET`   | Cron endpoint guarded by `crypto.timingSafeEqual`                         |
-| `POST`   | `/internal/jobs/daily-run/admin` | JWT + `admin`    | Manual admin trigger calling the same idempotent `runDaily()` service     |
+> Direct backend URLs are mounted at root (e.g. `http://localhost:5001/v1/...`). In Vite local dev (`http://localhost:5173`), `/api/*` proxies to the backend with `/api` stripped.
+
+| Method   | Endpoint                         | Auth               | Description                                                               |
+| -------- | -------------------------------- | ------------------ | ------------------------------------------------------------------------- |
+| `GET`    | `/health`                        | Public             | Health check (`200 { status: "ok" }`)                                     |
+| `POST`   | `/auth/register`                 | Public             | Register a new member account, returns JWT + user                         |
+| `POST`   | `/auth/login`                    | Public             | Authenticate user, returns JWT + user                                     |
+| `POST`   | `/auth/clerk`                    | Clerk Bearer       | Exchange Clerk session token for app JWT + provisioned user               |
+| `GET`    | `/auth/me`                       | JWT / Clerk        | Get authenticated user profile                                            |
+| `PATCH`  | `/auth/me`                       | JWT / Clerk        | Update `webhookUrl` (Slack/Discord HTTPS) and notification prefs          |
+| `GET`    | `/dashboard/stats`               | JWT / Clerk        | Aggregated status counts, `needsAttention`, and timeframe buckets         |
+| `GET`    | `/items`                         | JWT / Clerk        | Paginated, filtered, searched, sorted list (owner-scoped; admin sees all) |
+| `POST`   | `/items`                         | JWT / Clerk        | Create item (`ssl` requires `hostname`; non-SSL requires `expiresAt`)     |
+| `GET`    | `/items/:id`                     | JWT / Clerk        | Get item details + latest 50 `ItemEvent` history rows (404 if not owner)  |
+| `PUT`    | `/items/:id`                     | JWT / Clerk        | Update item; forward `expiresAt` logs `renewed` and resets milestones     |
+| `DELETE` | `/items/:id`                     | JWT / Clerk        | Delete item and cascade-delete its `ItemEvent` history                    |
+| `POST`   | `/items/:id/check-now`           | JWT + Rate Limit   | Run SSRF-guarded live TLS certificate check for an SSL item               |
+| `POST`   | `/v1/api-keys`                   | JWT / Clerk        | Create a scoped `ew_live_` API key (max 5 active; full key returned once) |
+| `GET`    | `/v1/api-keys`                   | JWT / Clerk        | List active API keys (`keyPrefix`, timestamps; never raw key or hash)     |
+| `DELETE` | `/v1/api-keys/:id`               | JWT / Clerk        | Owner-scoped soft-delete revocation (`revokedAt` timestamp)               |
+| `POST`   | `/v1/ingest/items`               | `ew_live_` API Key | Idempotent single/batch (max 50) push ingest scoped to key owner          |
+| `POST`   | `/internal/jobs/daily-run`       | `X-JOB-SECRET`     | Cron endpoint guarded by `crypto.timingSafeEqual`                         |
+| `POST`   | `/internal/jobs/daily-run/admin` | JWT + `admin`      | Manual admin trigger calling the same idempotent `runDaily()` service     |
+
+---
+
+## Push API
+
+Automate expiry tracking from CI/CD pipelines, cron scripts, or internal inventory collectors using scoped **Push API keys**.
+
+> **Metadata-only security notice:** Send **expiry metadata only** (`name`, `externalId`, `type`, `hostname`, `expiresAt`, `criticality`). Never send private keys, API secret values, tokens, or credentials to ExpiryWatch.
+
+### Authentication & Limits
+
+- **Key format:** `ew_live_` + 32 random bytes encoded as base64url (stored exclusively as a SHA-256 hash; the raw key is displayed once upon creation).
+- **Headers:** `Authorization: Bearer ew_live_...` or `X-API-Key: ew_live_...`. User JWTs are rejected on `/v1/ingest/items`.
+- **Quotas & rate limits:** Maximum **5 active keys** per account; ingest is rate-limited to **60 requests/minute per API key** (`10/min` in `test`).
+- **Idempotency & SSL rules:** Items upsert atomically by `(owner, externalId)`. Advancing `expiresAt` logs a `renewed` `ItemEvent` and resets alert milestones. `ssl` items reuse SSRF hostname/port (`443`, `8443`) validation without running TLS handshakes inside the ingest request (`expiresAt` may be omitted to create `Unknown` items for the daily job to populate).
+
+### Push API Endpoints
+
+| Method   | Direct Server Path | Vite Proxy Path        | Auth           | Purpose                                                |
+| -------- | ------------------ | ---------------------- | -------------- | ------------------------------------------------------ |
+| `POST`   | `/v1/api-keys`     | `/api/v1/api-keys`     | JWT / Clerk    | Create key (`{ name }`) -> returns `key` once          |
+| `GET`    | `/v1/api-keys`     | `/api/v1/api-keys`     | JWT / Clerk    | List active keys (`keyPrefix`, `lastUsedAt`, etc.)     |
+| `DELETE` | `/v1/api-keys/:id` | `/api/v1/api-keys/:id` | JWT / Clerk    | Owner-scoped revoke (`200 { revoked: true, id }`)      |
+| `POST`   | `/v1/ingest/items` | `/api/v1/ingest/items` | `ew_live_` Key | Upsert 1 object or array (1–50 items), partial results |
+
+### Request & Response Example
+
+**Request (`POST /v1/ingest/items`):**
+
+```json
+[
+  {
+    "externalId": "prod-stripe-key",
+    "name": "Stripe Production Key",
+    "type": "api_key",
+    "expiresAt": "2027-09-01T00:00:00.000Z",
+    "criticality": "high",
+    "renewalUrl": "https://dashboard.stripe.com/apikeys"
+  },
+  {
+    "externalId": "prod-edge-tls",
+    "name": "api.example.com TLS",
+    "type": "ssl",
+    "hostname": "api.example.com",
+    "port": 443
+  }
+]
+```
+
+**Response (`200 OK` — per-item partial success):**
+
+```json
+{
+  "results": [
+    { "externalId": "prod-stripe-key", "result": "created", "id": "67c0..." },
+    { "externalId": "prod-edge-tls", "result": "created", "id": "67c1..." }
+  ]
+}
+```
+
+### cURL Snippet
+
+```bash
+curl -X POST "http://localhost:5001/v1/ingest/items" \
+  -H "Authorization: Bearer ew_live_..." \
+  -H "Content-Type: application/json" \
+  -d '[{"externalId":"prod-api-key-1","name":"Payments API key","type":"api_key","expiresAt":"2027-09-01","criticality":"high"}]'
+```
+
+### GitHub Actions Snippet
+
+```yaml
+- name: Push expiries to ExpiryWatch
+  env:
+    EXPIRYWATCH_API_KEY: ${{ secrets.EXPIRYWATCH_API_KEY }}
+    EXPIRYWATCH_URL: ${{ vars.EXPIRYWATCH_URL }}
+  run: |
+    curl -fsS -X POST "$EXPIRYWATCH_URL/v1/ingest/items" \
+      -H "Authorization: Bearer $EXPIRYWATCH_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '[{"externalId":"cert-prod-edge","name":"Prod SSL","type":"ssl","hostname":"example.com"}]'
+```
+
+---
+
+## Product Vision (Cloud Discovery Roadmap)
+
+The `/integrations` hub previews native zero-maintenance cloud connectors planned beyond the Push API, designed strictly around **read-only access** and **metadata-only storage** (never private keys or secret material):
+
+- **Amazon Web Services (AWS):** Cross-account IAM `AssumeRole` + `ExternalId` to auto-discover ACM certificates and Route 53 domain expirations.
+- **Google Cloud (GCP):** Scoped read-only Service Account integration to poll Cloud Domains and Certificate Manager resources.
+- **Microsoft Azure:** Multi-tenant read-only Enterprise App registration to sync Key Vault and App Service certificate metadata.
 
 ---
 
@@ -115,12 +215,13 @@ cp .env.example .env
 
 Key variables in `.env`:
 
-- `PORT=5000`
+- `PORT=5001` (avoids macOS Control Center / AirPlay on `5000`)
 - `MONGO_URI=mongodb://localhost:27017/expirywatch`
 - `JWT_SECRET=<your-long-random-secret>`
 - `JOB_SECRET=<your-internal-job-secret>`
 - `CLIENT_URL=http://localhost:5173`
 - `RESEND_API_KEY=<optional-resend-key>`
+- `RESEND_FROM=ExpiryWatch <onboarding@resend.dev>`
 
 Never commit your real `.env` file; it is covered by `.gitignore`.
 
@@ -134,8 +235,8 @@ Never commit your real `.env` file; it is covered by `.gitignore`.
 npm run dev
 ```
 
-- Frontend runs on `http://localhost:5173` (proxying `/api/*` to `http://localhost:5000`)
-- Backend API runs on `http://localhost:5000`
+- Frontend runs on `http://localhost:5173` (proxying `/api/*` to `http://localhost:5001`)
+- Backend API runs on `http://localhost:5001`
 
 ### Seed Demo Data
 
@@ -159,7 +260,7 @@ docker-compose up --build
 ### Running Tests, Linting & Build
 
 ```bash
-# Run all server and client tests
+# Run all server (13 files, 60 tests) and client (12 files, 21 tests) suites -> 25 files, 81 tests
 npm test
 
 # Server coverage report
