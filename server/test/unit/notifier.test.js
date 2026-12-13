@@ -91,6 +91,7 @@ describe('Notifier, EmailProvider (Gmail SMTP), and WebhookProvider', () => {
       to: 'oncall@company.com',
     });
     expect(mockTransport.sendMail.mock.calls[0][0].to).toBe('oncall@company.com');
+    expect(mockTransport.sendMail.mock.calls[0][0].html).toContain('Open Expiry Dashboard');
 
     const testResult = await emailProv.sendTest({
       to: 'alerts@company.com',
@@ -104,6 +105,10 @@ describe('Notifier, EmailProvider (Gmail SMTP), and WebhookProvider', () => {
         subject: '[ExpiryWatch] Test notification email',
       })
     );
+    expect(mockTransport.sendMail.mock.calls[1][0].html).toContain(
+      'Your email alerts are connected'
+    );
+    expect(mockTransport.sendMail.mock.calls[1][0].html).toContain('Weekly (every 7 days)');
   });
 
   it('rejects redirect responses when httpClient enforces validateStatus', async () => {
