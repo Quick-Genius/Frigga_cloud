@@ -14,7 +14,7 @@ const clerk = vi.hoisted(() => ({
     prepareSecondFactor: vi.fn(),
     attemptSecondFactor: vi.fn(),
     attemptFirstFactor: vi.fn(),
-    authenticateWithRedirect: vi.fn(),
+    sso: vi.fn().mockResolvedValue({ error: null }),
     supportedSecondFactors: [],
   },
   setActive: vi.fn(),
@@ -24,6 +24,7 @@ const clerk = vi.hoisted(() => ({
 vi.mock('@clerk/react', () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: false }),
   useClerk: () => ({ session: { getToken: clerk.getToken } }),
+  useSignIn: () => ({ fetchStatus: 'idle', signIn: clerk.signIn }),
 }));
 
 vi.mock('@clerk/react/legacy', () => ({

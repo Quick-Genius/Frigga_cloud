@@ -13,7 +13,7 @@ const clerk = vi.hoisted(() => ({
     prepareEmailAddressVerification: vi.fn(),
     attemptEmailAddressVerification: vi.fn(),
   },
-  signIn: { authenticateWithRedirect: vi.fn() },
+  signIn: { sso: vi.fn().mockResolvedValue({ error: null }) },
   setActive: vi.fn(),
   getToken: vi.fn(),
 }));
@@ -21,6 +21,7 @@ const clerk = vi.hoisted(() => ({
 vi.mock('@clerk/react', () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: false }),
   useClerk: () => ({ session: { getToken: clerk.getToken } }),
+  useSignIn: () => ({ fetchStatus: 'idle', signIn: clerk.signIn }),
 }));
 
 vi.mock('@clerk/react/legacy', () => ({

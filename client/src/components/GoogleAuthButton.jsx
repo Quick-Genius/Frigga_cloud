@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSignIn } from '@clerk/react/legacy';
+import { useSignIn } from '@clerk/react';
 import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
 import { clerkErrorMessage } from '../utils/clerkErrors.js';
 
@@ -29,18 +29,24 @@ function GoogleGlyph() {
 }
 
 function ClerkGoogleButton({ onError }) {
-  const { isLoaded, signIn } = useSignIn();
+  const { signIn, fetchStatus } = useSignIn();
   const [redirecting, setRedirecting] = useState(false);
 
+  const isReady = Boolean(signIn) && fetchStatus !== 'fetching';
+
   async function handleGoogleClick() {
-    if (!isLoaded || !signIn) return;
+    if (!signIn) return;
     setRedirecting(true);
     try {
-      await signIn.authenticateWithRedirect({
+      const result = await signIn.sso({
         strategy: 'oauth_google',
-        redirectUrl: '/sso-callback',
-        redirectUrlComplete: '/sso-complete',
+        redirectCallbackUrl: '/sso-callback',
+        redirectUrl: '/sso-complete',
       });
+      if (result?.error) {
+        setRedirecting(false);
+        onError?.(clerkErrorMessage(result.error, 'Google sign-in failed'));
+      }
     } catch (err) {
       setRedirecting(false);
       onError?.(clerkErrorMessage(err, 'Google sign-in failed'));
@@ -53,7 +59,7 @@ function ClerkGoogleButton({ onError }) {
         type="button"
         className="btn-google"
         onClick={handleGoogleClick}
-        disabled={!isLoaded || redirecting}
+        disabled={!isReady || redirecting}
       >
         <GoogleGlyph />
         <span>{redirecting ? 'Connecting to Google...' : 'Continue with Google'}</span>

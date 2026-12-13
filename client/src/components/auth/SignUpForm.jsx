@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useSignUp } from '@clerk/react/legacy';
 import { ArrowRight } from 'lucide-react';
 import GoogleAuthButton from '../GoogleAuthButton.jsx';
@@ -17,13 +17,18 @@ const MIN_PASSWORD = 8;
 /** Our own sign-up UI on top of Clerk's headless API: credentials, then email code. */
 export default function SignUpForm({ redirectTo }) {
   const { isLoaded, signUp, setActive } = useSignUp();
+  const [searchParams] = useSearchParams();
   const finish = useFinishSignIn();
 
   const [step, setStep] = useState('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() =>
+    searchParams.get('sso_error')
+      ? 'Google sign-up could not be completed. Please try again or create an account with email.'
+      : ''
+  );
   const [submitting, setSubmitting] = useState(false);
 
   const resuming = useResumeClerkSession(redirectTo, setError);

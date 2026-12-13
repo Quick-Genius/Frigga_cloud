@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSignIn } from '@clerk/react/legacy';
 import { ArrowRight } from 'lucide-react';
 import GoogleAuthButton from '../GoogleAuthButton.jsx';
@@ -43,6 +43,7 @@ export default function SignInForm({ redirectTo }) {
   const { isLoaded, signIn, setActive } = useSignIn();
   const { loginWithPassword } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const finish = useFinishSignIn();
 
   const [step, setStep] = useState('credentials');
@@ -51,7 +52,11 @@ export default function SignInForm({ redirectTo }) {
   const [newPassword, setNewPassword] = useState('');
   const [code, setCode] = useState('');
   const [factor, setFactor] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() =>
+    searchParams.get('sso_error')
+      ? 'Google sign-in could not be completed. Please try again or use email and password.'
+      : ''
+  );
   const [submitting, setSubmitting] = useState(false);
 
   const resuming = useResumeClerkSession(redirectTo, setError);
