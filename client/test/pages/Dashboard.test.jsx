@@ -68,4 +68,42 @@ describe('Dashboard page', () => {
     expect(screen.getAllByText('Expired API Key').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Due Within 7 Days')).toBeInTheDocument();
   });
+
+  it('shows quick-start onboarding instead of empty healthy state when total is 0', async () => {
+    api.get.mockResolvedValue({
+      data: {
+        counts: {
+          total: 0,
+          Expired: 0,
+          Critical: 0,
+          'Expiring soon': 0,
+          OK: 0,
+          Unknown: 0,
+        },
+        needsAttention: [],
+        upcomingGroups: {
+          overdue: [],
+          thisWeek: [],
+          next30Days: [],
+          later: [],
+          unknown: [],
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/no assets tracked yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/everything looks healthy/i)).not.toBeInTheDocument();
+    const firstItemLinks = screen.getAllByRole('link', { name: /add your first item/i });
+    expect(firstItemLinks[0]).toHaveAttribute('href', '/items/new');
+    expect(screen.getByRole('link', { name: /manage api keys/i })).toHaveAttribute(
+      'href',
+      '/settings/api-keys'
+    );
+  });
 });
