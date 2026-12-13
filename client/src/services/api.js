@@ -1,11 +1,27 @@
 import axios from 'axios';
 
-const BASE_URL = import.meta.env.VITE_API_URL || '/api';
+export function resolveApiBaseUrl(env = import.meta.env) {
+  const explicitApiUrl = env?.VITE_API_URL?.trim();
+  const backendUrl = env?.VITE_BACKEND_URL?.trim();
+
+  let selected;
+  if (explicitApiUrl && explicitApiUrl !== '/api') {
+    selected = explicitApiUrl;
+  } else if (explicitApiUrl === '/api' && env?.DEV) {
+    selected = '/api';
+  } else {
+    selected = backendUrl || explicitApiUrl || '/api';
+  }
+
+  return selected.replace(/\/+$/, '') || '/api';
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export const TOKEN_STORAGE_KEY = 'expirywatch_token';
 
 export const api = axios.create({
-  baseURL: BASE_URL,
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },

@@ -13,7 +13,12 @@ import {
 import Skeleton from '../components/Skeleton.jsx';
 import { api, extractErrorMessage } from '../services/api.js';
 
-const CURL_EXAMPLE = `curl -X POST "https://your-app.example.com/api/v1/ingest/items" \\
+const CONFIGURED_BACKEND_URL = import.meta.env.VITE_BACKEND_URL?.trim()?.replace(/\/+$/, '');
+const INGEST_ENDPOINT_EXAMPLE = CONFIGURED_BACKEND_URL
+  ? `${CONFIGURED_BACKEND_URL}/v1/ingest/items`
+  : 'https://your-app.example.com/api/v1/ingest/items';
+
+const CURL_EXAMPLE = `curl -X POST "${INGEST_ENDPOINT_EXAMPLE}" \\
   -H "Authorization: Bearer ew_live_..." \\
   -H "Content-Type: application/json" \\
   -d '[{"externalId":"prod-api-key-1","name":"Payments API key","type":"api_key","expiresAt":"2027-09-01","criticality":"high"}]'`;
