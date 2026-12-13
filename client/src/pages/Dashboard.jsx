@@ -59,7 +59,7 @@ const ONBOARDING_STEPS = [
     icon: Bell,
     title: 'Grouped Daily Digests',
     description:
-      'Receive one calm summary per day via Resend email or Slack/Discord webhooks before anything lapses.',
+      'Receive one calm summary per day via Gmail SMTP email digests before anything lapses.',
     cta: 'Configure alerts',
     to: '/settings',
   },

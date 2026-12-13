@@ -173,14 +173,22 @@ describe('Auth API & Service', () => {
       .send({ email: 'bad-address' });
     expect(testInvalid.status).toBe(400);
 
+    const prevSmtpUser = process.env.SMTP_USER;
+    const prevSmtpPass = process.env.SMTP_PASS;
+    process.env.SMTP_USER = '';
+    process.env.SMTP_PASS = '';
+
     const testSkipped = await request(app)
       .post('/auth/me/test-email')
       .set('Authorization', `Bearer ${reg.body.token}`)
       .send({});
+    process.env.SMTP_USER = prevSmtpUser;
+    process.env.SMTP_PASS = prevSmtpPass;
+
     expect(testSkipped.status).toBe(200);
     expect(testSkipped.body).toEqual({
       skipped: true,
-      reason: 'missing_resend_api_key',
+      reason: 'missing_smtp_credentials',
       to: 'ops-team@example.com',
     });
 

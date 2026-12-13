@@ -164,7 +164,7 @@ export default function Settings() {
       if (data?.skipped) {
         setTestStatus({
           tone: 'warn',
-          message: `Test email skipped locally for ${data.to} (configure RESEND_API_KEY to send live emails).`,
+          message: `Test email skipped locally for ${data.to} (configure SMTP_USER and SMTP_PASS to send live emails).`,
         });
       } else {
         setTestStatus({
@@ -224,7 +224,7 @@ export default function Settings() {
               <Mail size={19} />
             </span>
             <div className="group-text">
-              <div className="group-title">Email Digests (Resend)</div>
+              <div className="group-title">Email Digests (Gmail SMTP)</div>
               <div className="group-desc">
                 Receive one grouped {cadenceWord} summary at{' '}
                 <strong>{activeDeliveryEmail || 'your inbox'}</strong>

@@ -3,7 +3,7 @@ import { createEmailProvider } from '../../src/services/emailProvider.js';
 import { createNotifier } from '../../src/services/notifier.js';
 import { createWebhookProvider } from '../../src/services/webhookProvider.js';
 
-describe('Notifier, EmailProvider (Resend), and WebhookProvider', () => {
+describe('Notifier, EmailProvider (Gmail SMTP), and WebhookProvider', () => {
   const owner = {
     email: 'owner@example.com',
     webhookUrl: 'https://hooks.slack.com/services/T123/B456/XYZ',
@@ -26,20 +26,18 @@ describe('Notifier, EmailProvider (Resend), and WebhookProvider', () => {
     },
   ];
 
-  it('sends one grouped email per owner via Resend', async () => {
-    const mockResend = {
-      emails: {
-        send: vi.fn().mockResolvedValue({ data: { id: 'email-1' }, error: null }),
-      },
+  it('sends one grouped email per owner via Gmail SMTP transport', async () => {
+    const mockTransport = {
+      sendMail: vi.fn().mockResolvedValue({ messageId: 'smtp-msg-1' }),
     };
-    const emailProv = createEmailProvider(mockResend);
+    const emailProv = createEmailProvider(mockTransport);
     const webhookProv = { send: vi.fn().mockResolvedValue({ sent: true }) };
     const notifier = createNotifier({ emailProvider: emailProv, webhookProvider: webhookProv });
 
     await notifier.send({ owner, items, milestones: [7, 14], dateKey: '2026-12-12' });
 
-    expect(mockResend.emails.send).toHaveBeenCalledTimes(1);
-    const callArg = mockResend.emails.send.mock.calls[0][0];
+    expect(mockTransport.sendMail).toHaveBeenCalledTimes(1);
+    const callArg = mockTransport.sendMail.mock.calls[0][0];
     expect(callArg.to).toBe('owner@example.com');
     expect(callArg.text).toContain('API TLS');
     expect(callArg.text).toContain('Stripe Key');
@@ -73,12 +71,10 @@ describe('Notifier, EmailProvider (Resend), and WebhookProvider', () => {
   });
 
   it('routes digest to notifications.emailAddress override and supports sendTest', async () => {
-    const mockResend = {
-      emails: {
-        send: vi.fn().mockResolvedValue({ data: { id: 'email-override-1' }, error: null }),
-      },
+    const mockTransport = {
+      sendMail: vi.fn().mockResolvedValue({ messageId: 'smtp-override-1' }),
     };
-    const emailProv = createEmailProvider(mockResend);
+    const emailProv = createEmailProvider(mockTransport);
     const customOwner = {
       email: 'owner@example.com',
       notifications: { email: true, emailAddress: 'oncall@company.com', frequency: 'weekly' },
@@ -89,16 +85,20 @@ describe('Notifier, EmailProvider (Resend), and WebhookProvider', () => {
       items,
       dateKey: '2026-12-12',
     });
-    expect(digestResult).toEqual({ sent: true, id: 'email-override-1', to: 'oncall@company.com' });
-    expect(mockResend.emails.send.mock.calls[0][0].to).toBe('oncall@company.com');
+    expect(digestResult).toEqual({
+      sent: true,
+      id: 'smtp-override-1',
+      to: 'oncall@company.com',
+    });
+    expect(mockTransport.sendMail.mock.calls[0][0].to).toBe('oncall@company.com');
 
     const testResult = await emailProv.sendTest({
       to: 'alerts@company.com',
       accountEmail: 'owner@example.com',
       frequency: 'weekly',
     });
-    expect(testResult).toEqual({ sent: true, id: 'email-override-1', to: 'alerts@company.com' });
-    expect(mockResend.emails.send.mock.calls[1][0]).toEqual(
+    expect(testResult).toEqual({ sent: true, id: 'smtp-override-1', to: 'alerts@company.com' });
+    expect(mockTransport.sendMail.mock.calls[1][0]).toEqual(
       expect.objectContaining({
         to: 'alerts@company.com',
         subject: '[ExpiryWatch] Test notification email',

@@ -1,6 +1,6 @@
 # ExpiryWatch
 
-**ExpiryWatch** is a full-stack MERN application for tracking SSL/TLS certificates, domains, API keys, SaaS subscriptions, and software licenses before they silently expire. Owners receive grouped daily digest notifications via Email (Resend) or Slack/Discord webhooks, and can inspect live TLS certificates on demand with built-in SSRF protection.
+**ExpiryWatch** is a full-stack MERN application for tracking SSL/TLS certificates, domains, API keys, SaaS subscriptions, and software licenses before they silently expire. Owners receive grouped daily, weekly, or monthly digest notifications via Email (Gmail SMTP) and can inspect live TLS certificates on demand with built-in SSRF protection.
 
 ---
 
@@ -14,7 +14,7 @@
   - **Low / Medium criticality:** `Expiring soon` ≤ 30 days, `Critical` ≤ 7 days, `Expired` ≤ 0 days.
   - **High criticality:** `Expiring soon` ≤ 45 days, `Critical` ≤ 14 days, `Expired` ≤ 0 days.
 - **On-Demand & Scheduled SSL Certificate Inspection:** Connects directly via Node's `tls` module to inspect `getPeerCertificate().valid_to` and updates `expiresAt` automatically. Protected against SSRF via DNS-first IP validation (IPv4 & IPv6 reserved/private/metadata blocklist), SNI preservation, allowed port enforcement (`443`, `8443`), 5s socket timeouts, and per-user rate limiting.
-- **Idempotent Daily Job & Grouped Notifications:** Uses a `JobRun` unique `dateKey` (`YYYY-MM-DD`) insert as an idempotency lock with `>10 min` stale-run takeover, per-item failure isolation, and `perOwnerDigests` tracking to prevent duplicate alerts on retry. Dispatches one grouped digest per owner per day via **Resend** (primary) and/or **Slack/Discord webhooks** (secondary, HTTPS-only, `maxRedirects: 0`).
+- **Idempotent Daily Job & Grouped Notifications:** Uses a `JobRun` unique `dateKey` (`YYYY-MM-DD`) insert as an idempotency lock with `>10 min` stale-run takeover, per-item failure isolation, and `perOwnerDigests` tracking to prevent duplicate alerts on retry. Dispatches one grouped digest per owner according to configured cooldown frequency (`daily`, `weekly`, `monthly`) via **Gmail SMTP (`nodemailer`)** (supporting a custom delivery email override and on-demand test emails).
 - **Audit Event History & Expiry Dashboard:** Records `ItemEvent` history (`created`, `updated`, `renewed`, `status_changed`, `checked`, `check_failed`) and serves MongoDB aggregation stats grouped by upcoming expiry windows (`overdue`, `thisWeek`, `next30Days`, `later`, `unknown`).
 
 ---
@@ -22,7 +22,7 @@
 ## Technologies Used
 
 - **Frontend:** React 19, React Router 7, Context API + Hooks, Axios, `date-fns`, `lucide-react`, Vite 6
-- **Backend:** Node.js 22+, Express 5 (native async error handling), Mongoose 8, Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`, Resend SDK
+- **Backend:** Node.js 22+, Express 5 (native async error handling), Mongoose 8, Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`, `nodemailer` (Gmail SMTP)
 - **Database:** MongoDB (Mongoose models with compound indexes)
 - **Testing & Quality:** Vitest, Supertest, `mongodb-memory-server`, `@testing-library/react`, `jsdom`, ESLint 9 (flat config), Prettier
 - **DevOps / Tooling:** Docker & Docker Compose, GitHub Actions CI (`.github/workflows/ci.yml`), Vercel SPA config (`client/vercel.json`)
@@ -39,7 +39,7 @@ flowchart LR
   AuthMW --> Controllers["Controllers & Services"]
   Controllers --> Mongo[("MongoDB: Users, Items, ItemEvents, JobRuns")]
   Controllers -->|DNS-first SSRF Check + TLS SNI| TargetTLS["External HTTPS / TLS Host"]
-  Controllers -->|Email Digest| Resend["Resend API"]
+  Controllers -->|Email Digest| GmailSMTP["Gmail SMTP (Nodemailer)"]
   Controllers -->|Webhook Digest (No Redirects)| Webhook["Slack / Discord Webhook"]
 ```
 
@@ -220,8 +220,12 @@ Key variables in `.env`:
 - `JWT_SECRET=<your-long-random-secret>`
 - `JOB_SECRET=<your-internal-job-secret>`
 - `CLIENT_URL=http://localhost:5173`
-- `RESEND_API_KEY=<optional-resend-key>`
-- `RESEND_FROM=ExpiryWatch <onboarding@resend.dev>`
+- `SMTP_HOST=smtp.gmail.com`
+- `SMTP_PORT=465`
+- `SMTP_SECURE=true`
+- `SMTP_USER=<gmail-address>`
+- `SMTP_PASS=<16-char-gmail-app-password>`
+- `SMTP_FROM=ExpiryWatch <your-email@gmail.com>`
 
 Never commit your real `.env` file; it is covered by `.gitignore`.
 
@@ -286,7 +290,7 @@ npm run build
 
 ## Known Limitations
 
-- **Resend Unverified Domain Restriction:** Without a verified sender domain in Resend, outbound emails can only be delivered to the Resend account owner's email address; when `RESEND_API_KEY` is unset or a placeholder locally, email sending is safely skipped.
+- **Gmail SMTP App Password Requirement:** Standard Gmail passwords do not work over SMTP when 2-Step Verification is enabled; `SMTP_PASS` must be a Google App Password. When `SMTP_USER` or `SMTP_PASS` is unset or a placeholder locally, email sending is safely skipped.
 - **Denormalised Status Freshness:** `Item.status` is persisted on create, update, `check-now`, and daily job runs. Between daily runs, a status can lag by up to 24 hours relative to wall-clock midnight.
 - **SSRF Blocklist Model:** Host/IP validation uses a comprehensive IPv4/IPv6 blocklist (loopback, RFC 1918, link-local, unique-local, IPv4-mapped, cloud metadata) rather than a public-domain allowlist, and restricts TLS ports to `{443, 8443}`.
 - **Scope Boundaries:** Single channel per notification type (Email + Slack/Discord webhook), minimal `member`/`admin` roles without an admin management UI, and no WHOIS/RDAP domain registrar scraping.

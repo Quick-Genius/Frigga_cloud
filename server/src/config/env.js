@@ -33,8 +33,19 @@ export function getEnv() {
     jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
     clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
     jobSecret: process.env.JOB_SECRET || '',
-    resendApiKey: process.env.RESEND_API_KEY || '',
-    resendFrom: process.env.RESEND_FROM || 'ExpiryWatch <onboarding@resend.dev>',
+    smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
+    smtpPort: Number(process.env.SMTP_PORT) || 465,
+    smtpSecure:
+      process.env.SMTP_SECURE !== undefined
+        ? process.env.SMTP_SECURE === 'true'
+        : (Number(process.env.SMTP_PORT) || 465) === 465,
+    smtpUser: process.env.SMTP_USER || '',
+    smtpPass: process.env.SMTP_PASS || '',
+    smtpFrom:
+      process.env.SMTP_FROM ||
+      (process.env.SMTP_USER
+        ? `ExpiryWatch <${process.env.SMTP_USER}>`
+        : 'ExpiryWatch <noreply@expirywatch.dev>'),
     clerkPublishableKey:
       process.env.CLERK_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || '',
     clerkSecretKey: process.env.CLERK_SECRET_KEY || '',

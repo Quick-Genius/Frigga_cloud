@@ -1,4 +1,4 @@
-import { Resend } from 'resend';
+import nodemailer from 'nodemailer';
 import { getEnv } from '../config/env.js';
 
 function escapeHtml(value) {
@@ -90,46 +90,67 @@ export function buildTestEmail({ to, accountEmail, frequency = 'daily' }) {
   return { subject, text, html };
 }
 
-function resolveResendClient(resendClient) {
-  const { resendApiKey, resendFrom } = getEnv();
-  const client =
-    resendClient ||
-    (resendApiKey && !resendApiKey.includes('placeholder') ? new Resend(resendApiKey) : null);
-  return { client, resendFrom };
-}
+function resolveSmtpTransport(transporterOverride) {
+  const { smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass, smtpFrom } = getEnv();
 
-async function deliverEmail({ resendClient, to, subject, text, html }) {
-  const { client, resendFrom } = resolveResendClient(resendClient);
-
-  if (!client) {
-    return { skipped: true, reason: 'missing_resend_api_key', to };
+  if (transporterOverride) {
+    return { transporter: transporterOverride, smtpFrom };
   }
 
-  const response = await client.emails.send({
-    from: resendFrom,
-    to,
-    subject,
-    text,
-    html,
+  if (
+    !smtpUser ||
+    !smtpPass ||
+    smtpUser.includes('placeholder') ||
+    smtpPass.includes('placeholder')
+  ) {
+    return { transporter: null, smtpFrom };
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: smtpHost,
+    port: smtpPort,
+    secure: smtpSecure,
+    auth: {
+      user: smtpUser,
+      pass: smtpPass,
+    },
   });
 
-  if (response?.error) {
-    throw new Error(`Resend error: ${response.error.message || 'Unknown error'}`);
-  }
-
-  return { sent: true, id: response?.data?.id || null, to };
+  return { transporter, smtpFrom };
 }
 
-export function createEmailProvider(resendClient = null) {
+async function deliverEmail({ transporterOverride, to, subject, text, html }) {
+  const { transporter, smtpFrom } = resolveSmtpTransport(transporterOverride);
+
+  if (!transporter) {
+    return { skipped: true, reason: 'missing_smtp_credentials', to };
+  }
+
+  try {
+    const info = await transporter.sendMail({
+      from: smtpFrom,
+      to,
+      subject,
+      text,
+      html,
+    });
+
+    return { sent: true, id: info?.messageId || null, to };
+  } catch (error) {
+    throw new Error(`SMTP error: ${error?.message || 'Unknown error'}`);
+  }
+}
+
+export function createEmailProvider(transporterOverride = null) {
   return {
     async send({ owner, items, dateKey }) {
       const to = owner.notifications?.emailAddress?.trim() || owner.email;
       const { subject, text, html } = buildDigestEmail({ owner, items, dateKey });
-      return deliverEmail({ resendClient, to, subject, text, html });
+      return deliverEmail({ transporterOverride, to, subject, text, html });
     },
     async sendTest({ to, accountEmail, frequency = 'daily' }) {
       const { subject, text, html } = buildTestEmail({ to, accountEmail, frequency });
-      return deliverEmail({ resendClient, to, subject, text, html });
+      return deliverEmail({ transporterOverride, to, subject, text, html });
     },
   };
 }

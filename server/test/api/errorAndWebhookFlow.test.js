@@ -38,31 +38,36 @@ describe('Coverage gaps: error handler, env validation, email/webhook daily flow
     expect(() => validateEnv({ MONGO_URI: 'm', JWT_SECRET: 'j', JOB_SECRET: 's' })).not.toThrow();
   });
 
-  it('skips email when Resend key missing and throws when Resend returns error', async () => {
-    const prevKey = process.env.RESEND_API_KEY;
-    process.env.RESEND_API_KEY = '';
+  it('skips email when SMTP credentials missing and throws when SMTP sendMail fails', async () => {
+    const prevUser = process.env.SMTP_USER;
+    const prevPass = process.env.SMTP_PASS;
+    process.env.SMTP_USER = '';
+    process.env.SMTP_PASS = '';
     const unconfigured = createEmailProvider();
     const skipped = await unconfigured.send({
       owner: { email: 'a@example.com' },
       items: [],
       dateKey: '2026-12-12',
     });
-    expect(skipped.skipped).toBe(true);
-    process.env.RESEND_API_KEY = prevKey;
+    expect(skipped).toEqual({
+      skipped: true,
+      reason: 'missing_smtp_credentials',
+      to: 'a@example.com',
+    });
+    process.env.SMTP_USER = prevUser;
+    process.env.SMTP_PASS = prevPass;
 
-    const failingResend = {
-      emails: {
-        send: vi.fn().mockResolvedValue({ error: { message: 'Unverified domain' } }),
-      },
+    const failingTransport = {
+      sendMail: vi.fn().mockRejectedValue(new Error('Invalid login')),
     };
-    const provider = createEmailProvider(failingResend);
+    const provider = createEmailProvider(failingTransport);
     await expect(
       provider.send({
         owner: { email: 'a@example.com' },
         items: [{ name: 'Cert', type: 'ssl', status: 'Critical', expiresAt: new Date() }],
         dateKey: '2026-12-12',
       })
-    ).rejects.toThrow(/Unverified domain/);
+    ).rejects.toThrow(/SMTP error: Invalid login/);
   });
 
   it('skips active non-stale running JobRun and runs webhook + SSL auto-check end-to-end', async () => {

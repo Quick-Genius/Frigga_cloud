@@ -254,7 +254,7 @@ export async function sendTestNotificationEmail(
     throw new AppError(
       502,
       'EMAIL_DELIVERY_FAILED',
-      error.message || 'Failed to send test email via Resend'
+      error.message || 'Failed to send test email via Gmail SMTP'
     );
   }
 }
