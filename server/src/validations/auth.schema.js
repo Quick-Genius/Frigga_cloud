@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NOTIFICATION_FREQUENCIES } from '../models/User.js';
 import { isValidWebhookUrl } from '../utils/urlValidation.js';
 
 const webhookUrlSchema = z
@@ -14,6 +15,7 @@ const notificationsSchema = z
   .object({
     email: z.boolean().optional(),
     webhook: z.boolean().optional(),
+    frequency: z.enum(NOTIFICATION_FREQUENCIES).optional(),
   })
   .optional();
 

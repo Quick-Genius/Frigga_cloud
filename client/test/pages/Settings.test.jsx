@@ -64,12 +64,13 @@ describe('Settings page', () => {
       screen.getByLabelText(/slack \/ discord webhook url/i),
       'https://hooks.slack.com/services/T1/B2/X3'
     );
+    await user.click(screen.getByRole('radio', { name: /weekly/i }));
     await user.click(screen.getByRole('button', { name: /save preferences/i }));
 
     await waitFor(() => {
       expect(api.patch).toHaveBeenCalledWith('/auth/me', {
         webhookUrl: 'https://hooks.slack.com/services/T1/B2/X3',
-        notifications: { email: true, webhook: true },
+        notifications: { email: true, webhook: true, frequency: 'weekly' },
       });
     });
     expect(await screen.findByRole('status')).toHaveTextContent('Notification preferences saved.');

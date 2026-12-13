@@ -1,8 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowRight, CheckCircle2, Hash, KeyRound, Mail } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  Hash,
+  KeyRound,
+  Mail,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { extractErrorMessage } from '../services/api.js';
+
+const FREQUENCY_OPTIONS = [
+  { value: 'daily', title: 'Daily', hint: 'Once a day' },
+  { value: 'weekly', title: 'Weekly', hint: 'Once a week' },
+  { value: 'monthly', title: 'Monthly', hint: 'Every 30 days' },
+];
+
+const FREQUENCY_COPY = {
+  daily: 'daily',
+  weekly: 'weekly',
+  monthly: 'monthly',
+};
 
 function Switch({ id, label, checked, onChange }) {
   return (
@@ -18,10 +38,22 @@ export default function Settings() {
 
   const [emailEnabled, setEmailEnabled] = useState(user?.notifications?.email ?? true);
   const [webhookEnabled, setWebhookEnabled] = useState(user?.notifications?.webhook ?? false);
+  const [frequency, setFrequency] = useState(user?.notifications?.frequency || 'daily');
   const [webhookUrl, setWebhookUrl] = useState(user?.webhookUrl || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
+
+  const syncedUserIdRef = useRef(user?._id || null);
+  useEffect(() => {
+    if (user?._id && syncedUserIdRef.current !== user._id) {
+      syncedUserIdRef.current = user._id;
+      setEmailEnabled(user.notifications?.email ?? true);
+      setWebhookEnabled(user.notifications?.webhook ?? false);
+      setFrequency(user.notifications?.frequency || 'daily');
+      setWebhookUrl(user.webhookUrl || '');
+    }
+  }, [user]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -35,6 +67,7 @@ export default function Settings() {
         notifications: {
           email: emailEnabled,
           webhook: webhookEnabled,
+          frequency,
         },
       });
       setSavedMessage('Notification preferences saved.');
@@ -45,6 +78,8 @@ export default function Settings() {
     }
   }
 
+  const cadenceWord = FREQUENCY_COPY[frequency] || 'daily';
+
   return (
     <div className="container container-narrow">
       <div className="page-header page-header-stacked">
@@ -52,7 +87,7 @@ export default function Settings() {
           <span className="eyebrow">Preferences</span>
           <h1>Notification Settings</h1>
           <p className="page-subtitle">
-            Choose how ExpiryWatch delivers your grouped daily expiry digests.
+            Choose how and how often ExpiryWatch delivers your grouped expiry digests.
           </p>
         </div>
       </div>
@@ -79,7 +114,9 @@ export default function Settings() {
             </span>
             <div className="group-text">
               <div className="group-title">Email Digests (Resend)</div>
-              <div className="group-desc">Receive one grouped daily summary at {user?.email}</div>
+              <div className="group-desc">
+                Receive one grouped {cadenceWord} summary at {user?.email}
+              </div>
             </div>
             <Switch
               id="pref-email"
@@ -96,7 +133,7 @@ export default function Settings() {
             <div className="group-text">
               <div className="group-title">Slack / Discord Webhook</div>
               <div className="group-desc">
-                Post daily digest updates to a verified HTTPS Slack or Discord webhook
+                Post {cadenceWord} digest updates to a verified HTTPS Slack or Discord webhook
               </div>
             </div>
             <Switch
@@ -117,6 +154,45 @@ export default function Settings() {
                 onChange={(e) => setWebhookUrl(e.target.value)}
                 placeholder="https://hooks.slack.com/services/..."
               />
+            </div>
+          </div>
+
+          <div className="group-row" style={{ alignItems: 'flex-start' }}>
+            <span className="group-icon" data-tone="soon" aria-hidden="true">
+              <CalendarClock size={19} />
+            </span>
+            <div className="group-text">
+              <div className="group-title" id="digest-frequency-label">
+                Digest Frequency
+              </div>
+              <div className="group-desc" style={{ marginBottom: 12 }}>
+                Control the minimum interval between digest notifications for upcoming expiries.
+              </div>
+              <div
+                className="choice-grid choice-grid-3"
+                role="radiogroup"
+                aria-labelledby="digest-frequency-label"
+              >
+                {FREQUENCY_OPTIONS.map((option) => {
+                  const selected = frequency === option.value;
+                  return (
+                    <label
+                      key={option.value}
+                      className={`choice choice-compact ${selected ? 'checked' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="notificationFrequency"
+                        value={option.value}
+                        checked={selected}
+                        onChange={() => setFrequency(option.value)}
+                      />
+                      <span className="choice-title">{option.title}</span>
+                      <span className="choice-hint">{option.hint}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

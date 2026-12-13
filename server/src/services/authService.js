@@ -210,6 +210,8 @@ export async function updateCurrentUser(userId, updates) {
     user.notifications = {
       email: updates.notifications.email ?? user.notifications.email,
       webhook: updates.notifications.webhook ?? user.notifications.webhook,
+      frequency: updates.notifications.frequency ?? user.notifications.frequency ?? 'daily',
+      lastDigestSentAt: user.notifications.lastDigestSentAt ?? null,
     };
   }
 

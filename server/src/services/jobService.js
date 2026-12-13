@@ -7,6 +7,27 @@ import { checkSslItem } from './sslChecker.js';
 import { getDaysRemaining, getMilestoneForDays, getStatus, shouldNotify } from './statusEngine.js';
 
 const STALE_RUNNING_MS = 10 * 60 * 1000;
+const MS_PER_DAY = 86_400_000;
+const FREQUENCY_DAYS = {
+  daily: 1,
+  weekly: 7,
+  monthly: 30,
+};
+
+function startOfUtcDayMs(date) {
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+}
+
+export function isDueForDigest(owner, now = new Date()) {
+  const frequency = owner?.notifications?.frequency || 'daily';
+  if (frequency === 'daily' || !owner?.notifications?.lastDigestSentAt) {
+    return true;
+  }
+  const requiredDays = FREQUENCY_DAYS[frequency] || 1;
+  const lastSentDay = startOfUtcDayMs(new Date(owner.notifications.lastDigestSentAt));
+  const today = startOfUtcDayMs(now);
+  return today - lastSentDay >= requiredDays * MS_PER_DAY;
+}
 
 export function formatDateKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
@@ -163,7 +184,7 @@ export async function runDaily({
 
       try {
         const owner = await User.findById(ownerId).select('-passwordHash').lean();
-        if (!owner) {
+        if (!owner || !isDueForDigest(owner, now)) {
           continue;
         }
 
@@ -173,6 +194,8 @@ export async function runDaily({
           milestones: entries.map((e) => e.milestone),
           dateKey,
         });
+
+        await User.updateOne({ _id: ownerId }, { $set: { 'notifications.lastDigestSentAt': now } });
 
         jobRun.perOwnerDigests.set(ownerId, true);
         await jobRun.save();

@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 
+export const NOTIFICATION_FREQUENCIES = ['daily', 'weekly', 'monthly'];
+
 const userSchema = new mongoose.Schema(
   {
     clerkId: {
@@ -38,6 +40,15 @@ const userSchema = new mongoose.Schema(
       webhook: {
         type: Boolean,
         default: false,
+      },
+      frequency: {
+        type: String,
+        enum: NOTIFICATION_FREQUENCIES,
+        default: 'daily',
+      },
+      lastDigestSentAt: {
+        type: Date,
+        default: null,
       },
     },
   },

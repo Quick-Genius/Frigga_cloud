@@ -125,12 +125,19 @@ describe('Auth API & Service', () => {
       .set('Authorization', `Bearer ${reg.body.token}`)
       .send({
         webhookUrl: 'https://hooks.slack.com/services/T000/B000/XXXX',
-        notifications: { email: true, webhook: true },
+        notifications: { email: true, webhook: true, frequency: 'weekly' },
       });
 
     expect(patchRes.status).toBe(200);
     expect(patchRes.body.user.webhookUrl).toBe('https://hooks.slack.com/services/T000/B000/XXXX');
     expect(patchRes.body.user.notifications.webhook).toBe(true);
+    expect(patchRes.body.user.notifications.frequency).toBe('weekly');
+
+    const badFreq = await request(app)
+      .patch('/auth/me')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .send({ notifications: { frequency: 'hourly' } });
+    expect(badFreq.status).toBe(400);
   });
 
   it('rejects malformed JSON body with consistent error shape', async () => {

@@ -151,4 +151,46 @@ describe('Daily job routes & idempotency service', () => {
     expect(res.jobRun.stats.statusChanges).toBe(1);
     expect(mockNotifier.send).toHaveBeenCalledTimes(1);
   });
+
+  it('respects weekly and monthly notification frequency cooldowns via lastDigestSentAt', async () => {
+    await User.updateOne(
+      { _id: memberUser._id },
+      {
+        $set: {
+          'notifications.frequency': 'weekly',
+          'notifications.lastDigestSentAt': new Date('2026-06-05T10:00:00Z'),
+        },
+      }
+    );
+
+    await Item.create({
+      name: 'Weekly Watched Cert',
+      type: 'domain',
+      expiresAt: new Date('2026-06-15T00:00:00Z'),
+      status: 'Expiring soon',
+      owner: memberUser._id,
+    });
+
+    const mockNotifier = { send: vi.fn().mockResolvedValue({ email: { sent: true } }) };
+
+    // Only 3 days later -> skipped due to weekly cadence
+    const tooSoon = await runDaily({
+      now: new Date('2026-06-08T10:00:00Z'),
+      notifier: mockNotifier,
+    });
+    expect(tooSoon.skipped).toBe(false);
+    expect(tooSoon.jobRun.stats.notificationsSent).toBe(0);
+    expect(mockNotifier.send).not.toHaveBeenCalled();
+
+    // 7 days later -> due again and sends
+    const due = await runDaily({ now: new Date('2026-06-12T10:00:00Z'), notifier: mockNotifier });
+    expect(due.skipped).toBe(false);
+    expect(due.jobRun.stats.notificationsSent).toBe(1);
+    expect(mockNotifier.send).toHaveBeenCalledTimes(1);
+
+    const updatedUser = await User.findById(memberUser._id).lean();
+    expect(new Date(updatedUser.notifications.lastDigestSentAt).toISOString()).toBe(
+      '2026-06-12T10:00:00.000Z'
+    );
+  });
 });
