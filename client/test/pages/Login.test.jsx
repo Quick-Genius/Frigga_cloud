@@ -25,6 +25,7 @@ vi.mock('@clerk/react', () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: false }),
   useClerk: () => ({ session: { getToken: clerk.getToken } }),
   useSignIn: () => ({ fetchStatus: 'idle', signIn: clerk.signIn }),
+  useSignUp: () => ({ fetchStatus: 'idle', signUp: { sso: vi.fn() } }),
 }));
 
 vi.mock('@clerk/react/legacy', () => ({

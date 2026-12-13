@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSignIn } from '@clerk/react';
+import { useSignIn, useSignUp } from '@clerk/react';
 import { useClerkAvailable } from '../context/ClerkBridgeContext.jsx';
 import { clerkErrorMessage } from '../utils/clerkErrors.js';
 
@@ -28,19 +28,24 @@ function GoogleGlyph() {
   );
 }
 
-function ClerkGoogleButton({ onError }) {
-  const { signIn, fetchStatus } = useSignIn();
+function ClerkGoogleButton({ mode = 'signIn', onError }) {
+  const { signIn, fetchStatus: signInFetchStatus } = useSignIn();
+  const { signUp, fetchStatus: signUpFetchStatus } = useSignUp();
   const [redirecting, setRedirecting] = useState(false);
 
-  const isReady = Boolean(signIn) && fetchStatus !== 'fetching';
+  const isSignUpMode = mode === 'signUp';
+  const activeResource = isSignUpMode ? signUp : signIn;
+  const activeFetchStatus = isSignUpMode ? signUpFetchStatus : signInFetchStatus;
+  const isReady = Boolean(activeResource) && activeFetchStatus !== 'fetching';
 
   async function handleGoogleClick() {
-    if (!signIn) return;
+    if (!activeResource) return;
     setRedirecting(true);
     try {
-      const result = await signIn.sso({
+      const intent = isSignUpMode ? 'signUp' : 'signIn';
+      const result = await activeResource.sso({
         strategy: 'oauth_google',
-        redirectCallbackUrl: '/sso-callback',
+        redirectCallbackUrl: `/sso-callback?intent=${intent}`,
         redirectUrl: '/sso-complete',
       });
       if (result?.error) {
@@ -72,11 +77,11 @@ function ClerkGoogleButton({ onError }) {
   );
 }
 
-export default function GoogleAuthButton({ onError, enabled }) {
+export default function GoogleAuthButton({ mode = 'signIn', onError, enabled }) {
   const clerkAvailable = useClerkAvailable();
   const isActive = enabled !== undefined ? enabled : CLERK_ENABLED && clerkAvailable;
   if (!isActive) {
     return null;
   }
-  return <ClerkGoogleButton onError={onError} />;
+  return <ClerkGoogleButton mode={mode} onError={onError} />;
 }

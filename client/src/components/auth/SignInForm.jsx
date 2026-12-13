@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSignIn } from '@clerk/react/legacy';
 import { ArrowRight } from 'lucide-react';
 import GoogleAuthButton from '../GoogleAuthButton.jsx';
@@ -42,6 +42,7 @@ function secondFactorCopy(factor) {
 export default function SignInForm({ redirectTo }) {
   const { isLoaded, signIn, setActive } = useSignIn();
   const { loginWithPassword } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const finish = useFinishSignIn();
@@ -52,11 +53,12 @@ export default function SignInForm({ redirectTo }) {
   const [newPassword, setNewPassword] = useState('');
   const [code, setCode] = useState('');
   const [factor, setFactor] = useState(null);
-  const [error, setError] = useState(() =>
-    searchParams.get('sso_error')
+  const [error, setError] = useState(() => {
+    if (location.state?.ssoError) return location.state.ssoError;
+    return searchParams.get('sso_error')
       ? 'Google sign-in could not be completed. Please try again or use email and password.'
-      : ''
-  );
+      : '';
+  });
   const [submitting, setSubmitting] = useState(false);
 
   const resuming = useResumeClerkSession(redirectTo, setError);
