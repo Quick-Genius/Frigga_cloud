@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 export const ITEM_TYPES = ['ssl', 'domain', 'api_key', 'subscription', 'other'];
-export const ITEM_SOURCES = ['manual', 'auto'];
+export const ITEM_SOURCES = ['manual', 'auto', 'api'];
 export const ITEM_CRITICALITIES = ['low', 'medium', 'high'];
 export const ITEM_STATUSES = ['OK', 'Expiring soon', 'Critical', 'Expired', 'Unknown'];
 
@@ -11,6 +11,11 @@ const itemSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    externalId: {
+      type: String,
+      trim: true,
+      default: '',
     },
     type: {
       type: String,
@@ -95,5 +100,11 @@ itemSchema.index({ owner: 1, status: 1 });
 itemSchema.index({ expiresAt: 1 });
 // Serves daily job scans for auto-checked SSL items
 itemSchema.index({ source: 1 });
+
+// Serves ingest idempotency: upsert by (owner, externalId) prevents duplicate items on CI retry
+itemSchema.index(
+  { owner: 1, externalId: 1 },
+  { unique: true, partialFilterExpression: { externalId: { $exists: true, $ne: '' } } }
+);
 
 export const Item = mongoose.model('Item', itemSchema);

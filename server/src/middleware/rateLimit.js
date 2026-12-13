@@ -54,3 +54,32 @@ export const internalJobRateLimiter = rateLimit({
     });
   },
 });
+
+// Rate limiter for ingest endpoints: 60 requests/minute per API key
+// The keyGenerator attaches the ApiKey document id if present, else falls back to IP.
+export function createIngestRateLimiter(maxRequests = 60, windowMs = 60 * 1000) {
+  return rateLimit({
+    windowMs,
+    max: maxRequests,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      // req.apiKey is set by apiKeyAuth middleware
+      const keyId = req.apiKey?.id || (typeof req.apiKey === 'string' ? req.apiKey : null);
+      return keyId || req.ip;
+    },
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many ingest requests. Please retry after the window resets.',
+        },
+      });
+    },
+  });
+}
+
+export const ingestRateLimiter = createIngestRateLimiter(
+  process.env.NODE_ENV === 'test' ? 10 : 60,
+  60 * 1000
+);

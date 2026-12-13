@@ -4,7 +4,9 @@ import helmet from 'helmet';
 import { clerkMiddleware } from '@clerk/express';
 import { getEnv } from './config/env.js';
 import authRoutes from './routes/auth.js';
+import apiKeyRoutes from './routes/api-keys.js';
 import dashboardRoutes from './routes/dashboard.js';
+import ingestRoutes from './routes/ingest.js';
 import internalRoutes from './routes/internal.js';
 import itemRoutes from './routes/items.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
@@ -52,6 +54,8 @@ export function createApp() {
   app.use('/dashboard', dashboardRoutes);
   app.use('/items', itemRoutes);
   app.use('/internal', internalRoutes);
+  app.use('/v1/api-keys', apiKeyRoutes);
+  app.use('/v1/ingest', ingestRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -101,7 +101,10 @@ export async function runDaily({
       try {
         const previousStatus = item.status;
 
-        if (item.type === 'ssl' && item.source === 'auto') {
+        if (
+          item.type === 'ssl' &&
+          (item.source === 'auto' || (item.source === 'api' && !item.expiresAt))
+        ) {
           const sslOutcome = await checkSslItem(item, {
             userId: null,
             now,
