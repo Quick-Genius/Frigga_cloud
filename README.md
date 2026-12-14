@@ -1,31 +1,53 @@
 # ExpiryWatch
 
-**ExpiryWatch** is a full-stack MERN application for tracking SSL/TLS certificates, domains, API keys, SaaS subscriptions, and software licenses before they silently expire. Owners receive grouped daily, weekly, or monthly digest notifications via Email (Gmail SMTP) and can inspect live TLS certificates on demand with built-in SSRF protection.
+**ExpiryWatch** is a full-stack MERN application built to track SSL/TLS certificates, domains, API keys, SaaS subscriptions, and software licenses before they silently expire. It pairs a criticality-aware expiration engine and SSRF-hardened TLS certificate inspector with grouped email digests over Gmail SMTP, scoped CI/CD Push & Read APIs, and Clerk-backed authentication.
+
+- **Live Web App (Vercel):** https://frigga-cloud-6yf9.vercel.app
+- **API Backend (Render):** https://frigga-cloud.onrender.com (`GET /health`)
+
+---
+
+## Table of Contents
+
+1. [Features & Functionality](#features--functionality)
+2. [Technologies Used](#technologies-used)
+3. [Application Architecture](#application-architecture)
+4. [Setup & Installation](#setup--installation)
+5. [Running the Application](#running-the-application)
+6. [API Reference & Push API](#api-reference--push-api)
+7. [Demonstration Walkthrough](#demonstration-walkthrough)
+8. [AI Development Experience (Code0)](#ai-development-experience-code0)
+9. [Known Limitations](#known-limitations)
 
 ---
 
 ## Features & Functionality
 
-- **Landing Page & Integrations Hub:** Hero page at `/` ("Never miss a renewal again.") and `/integrations` hub featuring active Push via API key management alongside upcoming cloud connectors.
-- **Clerk + JWT Authentication & Role Scoping:** Supports Clerk Core 3 (`@clerk/react` + `@clerk/express`, including Google OAuth) exchanged via `POST /auth/clerk`, plus local `bcryptjs` + `jsonwebtoken` fallback. `member` users manage their own items and API keys; `admin` users can view all items and trigger manual daily job runs.
-- **Tracked Asset Management (CRUD):** Track `ssl`, `domain`, `api_key`, `subscription`, and `other` items with criticality levels (`low`, `medium`, `high`), renewal URLs, and notes. Server-side search, filtering (`status`, `type`, `criticality`), sorting by soonest expiry, and pagination.
-- **Push API for CI/CD Automation:** Create scoped `ew_live_` API keys (SHA-256 hashed at rest, max 5 active per user) and push single or batch items (up to 50) to `POST /v1/ingest/items` with idempotent `(owner, externalId)` upserts, partial success reporting, and per-key rate limiting (`60 req/min`).
-- **Criticality-Aware Status Engine:** Computes `OK`, `Expiring soon`, `Critical`, `Expired`, and `Unknown` using UTC start-of-day truncation:
+- **Landing Experience & Integrations Hub:** Clean onboarding landing page at `/` and an `/integrations` hub featuring active CI/CD Push & Read API integration alongside upcoming cloud connector previews.
+- **Clerk Core 3 + Google OAuth & JWT Session Exchange:** Uses Clerk (`@clerk/react` + `@clerk/express`) for email/password, MFA/reset flows, and Google OAuth, exchanging verified Clerk session tokens at `POST /auth/clerk` for ExpiryWatch JWTs (with `bcryptjs` + `jsonwebtoken` fallback). Supports `member` (owner-scoped) and `admin` roles.
+- **Fleet Health Dashboard (`/dashboard`):** MongoDB aggregation summaries across `Total`, `OK`, `Expiring soon`, `Critical`, `Expired`, and `Unknown` statuses, a health ring visualization, a **Needs Attention** priority list, and upcoming renewal timeframe buckets (`Overdue`, `Due within 7 days`, `Due 8-30 days`, `Due 30+ days`, `Pending SSL check`).
+- **Tracked Asset Management (`/items`, `/items/:id`):** Full CRUD for `ssl`, `domain`, `api_key`, `subscription`, and `other` assets with `low` / `medium` / `high` criticality, renewal URLs, notes, server-side search, multi-filter toolbar (`status`, `type`, `criticality`), soonest-expiry sorting, and pagination.
+- **Criticality-Aware Status Engine:** Deterministic UTC start-of-day calculation across all creation, update, TLS inspection, ingest, and background job paths:
   - **Low / Medium criticality:** `Expiring soon` ≤ 30 days, `Critical` ≤ 7 days, `Expired` ≤ 0 days.
   - **High criticality:** `Expiring soon` ≤ 45 days, `Critical` ≤ 14 days, `Expired` ≤ 0 days.
-- **On-Demand & Scheduled SSL Certificate Inspection:** Connects directly via Node's `tls` module to inspect `getPeerCertificate().valid_to` and updates `expiresAt` automatically. Protected against SSRF via DNS-first IP validation (IPv4 & IPv6 reserved/private/metadata blocklist), SNI preservation, allowed port enforcement (`443`, `8443`), 5s socket timeouts, and per-user rate limiting.
-- **Idempotent Daily Job & Grouped Notifications:** Uses a `JobRun` unique `dateKey` (`YYYY-MM-DD`) insert as an idempotency lock with `>10 min` stale-run takeover, per-item failure isolation, and `perOwnerDigests` tracking to prevent duplicate alerts on retry. Dispatches one grouped digest per owner according to configured cooldown frequency (`daily`, `weekly`, `monthly`) via **Gmail SMTP (`nodemailer`)** (supporting a custom delivery email override and on-demand test emails).
-- **Audit Event History & Expiry Dashboard:** Records `ItemEvent` history (`created`, `updated`, `renewed`, `status_changed`, `checked`, `check_failed`) and serves MongoDB aggregation stats grouped by upcoming expiry windows (`overdue`, `thisWeek`, `next30Days`, `later`, `unknown`).
+- **Live & Scheduled SSL/TLS Inspection:** Connects via Node's native `tls` module to extract `getPeerCertificate().valid_to` and update `expiresAt`. Protected against SSRF via DNS-first hostname resolution, IPv4 & IPv6 private/loopback/link-local/metadata blocklists, strict allowed ports (`443`, `8443`), SNI preservation, `5s` socket timeouts, and per-user rate limiting.
+- **Gmail SMTP Digests, Custom Delivery Email & Cadence Controls (`/settings`):**
+  - Idempotent daily job (`JobRun` unique `dateKey` lock with `>10 min` stale takeover) groups due items into one calm summary per owner.
+  - Supports **Digest Frequency** cooldown (`daily`, `weekly`, `monthly`), an optional two-step custom notification email (`notifications.emailAddress`) independent of login email, and a **Send test email** verification button powered by Gmail SMTP (`nodemailer`).
+- **Scoped Push & Read API (`/settings/api-keys`):** Mint up to 5 active `ew_live_` keys (SHA-256 hashed at rest, full token shown once) with granular `ingest` and/or `read` scopes, 14-day per-key usage telemetry charts (`ApiKeyUsage`), idempotent `(owner, externalId)` batch upserts (max 50 items), and strict ISO-8601 validation.
+- **Audit Event History:** Records `ItemEvent` entries (`created`, `updated`, `renewed`, `status_changed`, `checked`, `check_failed`) rendered as a timeline on every item's detail view.
 
 ---
 
 ## Technologies Used
 
-- **Frontend:** React 19, React Router 7, Context API + Hooks, Axios, `date-fns`, `lucide-react`, Vite 6
-- **Backend:** Node.js 22+, Express 5 (native async error handling), Mongoose 8, Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`, `nodemailer` (Gmail SMTP)
-- **Database:** MongoDB (Mongoose models with compound indexes)
-- **Testing & Quality:** Vitest, Supertest, `mongodb-memory-server`, `@testing-library/react`, `jsdom`, ESLint 9 (flat config), Prettier
-- **DevOps / Tooling:** Docker & Docker Compose, GitHub Actions CI (`.github/workflows/ci.yml`), Vercel SPA config (`client/vercel.json`)
+| Layer                   | Stack & Libraries                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Frontend**            | React 19, React Router 7, Context API + Hooks, `@clerk/react`, Axios, `date-fns`, `lucide-react`, Vite 6, Satoshi CSS design system (Light & Dark modes) |
+| **Backend**             | Node.js 22+, Express 5, Mongoose 8, Zod, `@clerk/express`, `bcryptjs`, `jsonwebtoken`, `nodemailer` (Gmail SMTP), `helmet`, `cors`, `express-rate-limit` |
+| **Database**            | MongoDB (Mongoose schemas with compound and partial unique indexes: `User`, `Item`, `ItemEvent`, `JobRun`, `ApiKey`, `ApiKeyUsage`)                      |
+| **Testing & Quality**   | Vitest 3, Supertest 7, `mongodb-memory-server`, `@testing-library/react`, `@testing-library/user-event`, `jsdom`, ESLint 9, Prettier                     |
+| **DevOps & Deployment** | Docker & Docker Compose, GitHub Actions CI (`.github/workflows/ci.yml`), Vercel (SPA), Render (Node API)                                                 |
 
 ---
 
@@ -33,190 +55,64 @@
 
 ```mermaid
 flowchart LR
-  User["Browser / React Client (Vite)"] -->|JWT Bearer API Calls| API["Express 5 API Server"]
-  Cron["Scheduled Cron / Admin"] -->|X-JOB-SECRET or Admin JWT| API
-  API --> AuthMW["Auth, Role, RateLimit & Zod Middleware"]
-  AuthMW --> Controllers["Controllers & Services"]
-  Controllers --> Mongo[("MongoDB: Users, Items, ItemEvents, JobRuns")]
-  Controllers -->|DNS-first SSRF Check + TLS SNI| TargetTLS["External HTTPS / TLS Host"]
-  Controllers -->|Email Digest| GmailSMTP["Gmail SMTP (Nodemailer)"]
-  Controllers -->|Webhook Digest (No Redirects)| Webhook["Slack / Discord Webhook"]
+  User["React 19 Client (Vite / Vercel)"] -->|"OAuth / Email Verification"| Clerk["Clerk Auth"]
+  User -->|"Bearer JWT API Requests"| API["Express 5 API Server (Render / Local)"]
+  CI["CI/CD Pipelines & Scripts"] -->|"ew_live_ Bearer or X-API-Key"| API
+  Cron["Cron Scheduler / Admin"] -->|"X-JOB-SECRET or Admin JWT"| API
+
+  API --> MW["CORS, Helmet, RateLimit, Auth & Zod Middleware"]
+  MW --> Services["Domain Services (Item, Ingest, PublicAPI, Dashboard, Job, StatusEngine)"]
+  Services --> Mongo[("MongoDB: Users, Items, ItemEvents, JobRuns, ApiKeys, ApiKeyUsages")]
+  Services -->|"DNS-first SSRF Guard + TLS SNI"| TargetTLS["External HTTPS / TLS Host (:443 / :8443)"]
+  Services -->|"HTML Digest & Test Emails"| GmailSMTP["Gmail SMTP (Nodemailer)"]
+```
+
+### Authentication & Verification Flow
+
+```mermaid
+sequenceDiagram
+  participant Browser as React Client
+  participant Clerk as Clerk Identity
+  participant API as Express API
+  participant DB as MongoDB
+
+  Browser->>Clerk: Sign in (Email/Password or Google OAuth)
+  Clerk-->>Browser: Clerk Session JWT
+  Browser->>API: POST /auth/clerk (Clerk token)
+  API->>Clerk: Verify token & fetch primary email
+  API->>DB: Find or provision User (clerkId / email)
+  API-->>Browser: ExpiryWatch App JWT + User profile
 ```
 
 ### Project Layout
 
 ```text
-├── client/                  # React + Vite frontend
+├── client/                       # React 19 + Vite 6 frontend workspace
 │   ├── src/
-│   │   ├── components/      # Navbar, ProtectedRoute, StatusBadge, AuthShell, GoogleAuthButton
-│   │   ├── context/         # AuthContext (JWT + Clerk session sync), ClerkBridgeContext
-│   │   ├── pages/           # Landing, Dashboard, Integrations, ItemList, ItemForm, ItemDetail, Settings, SettingsApiKeys, auth pages
-│   │   └── services/        # Axios API wrapper + error extractor
-│   └── test/                # Vitest + React Testing Library tests (12 files, 21 tests)
-├── server/                  # Node + Express 5 backend
-│   ├── src/
-│   │   ├── config/          # env validation & MongoDB connection
-│   │   ├── controllers/     # auth, item, dashboard, job controllers
-│   │   ├── middleware/      # auth, apiKeyAuth, role, validate, rateLimit, error handler
-│   │   ├── models/          # User, ApiKey, Item, ItemEvent, JobRun
-│   │   ├── routes/          # auth, items, dashboard, internal, api-keys, ingest
-│   │   ├── services/        # auth, item, ingest, dashboard, statusEngine, sslChecker, job, notifier
-│   │   ├── utils/           # AppError, webhook/URL validation
-│   │   └── validations/     # Zod request schemas
-│   └── test/                # Unit + Supertest/mongodb-memory-server API tests (13 files, 60 tests)
-├── seed.js                  # Demo data seeder (all 5 statuses + public SSL host)
-├── docker-compose.yml       # Node 22 server + Mongo 7 containers
-├── CODE0_LOG.md             # Honest AI usage log (Code0 + Gemini/Antigravity QA)
-└── .github/workflows/ci.yml # Lint, server tests, client tests, and build CI
+│   │   ├── components/           # Navbar, Modal, ProtectedRoute, StatusBadge, ThemeToggle, GoogleAuthButton, auth/*
+│   │   ├── context/              # AuthContext (JWT + Clerk exchange), ClerkBridgeContext
+│   │   ├── hooks/                # useFinishSignIn, useResumeClerkSession
+│   │   ├── pages/                # Landing, Dashboard, ItemList, ItemForm, ItemDetail, Integrations, Settings, SettingsApiKeys, auth pages
+│   │   ├── services/             # Axios instance with VITE_BACKEND_URL / dev proxy resolution
+│   │   └── utils/                # assetTypes, clerkErrors, dateFormat, theme
+│   └── test/                     # Vitest + React Testing Library specs (14 files, 48 tests)
+├── server/                       # Node.js 22 + Express 5 backend workspace
+│   ├── scripts/                  # dedupe-external-ids.js migration utility
+│   └── src/
+│       ├── config/               # env.js validation + MongoDB connection
+│       ├── controllers/          # auth, item, dashboard, job controllers
+│       ├── middleware/           # auth, apiKeyAuth, role, validate, rateLimit, error handler
+│       ├── models/               # User, Item, ItemEvent, JobRun, ApiKey, ApiKeyUsage
+│       ├── routes/               # auth, items, dashboard, internal, api-keys, ingest, public (/v1)
+│       ├── services/             # auth, item, ingest, publicApi, apiKeyUsage, dashboard, statusEngine, sslChecker, job, notifier, emailProvider, webhookProvider
+│       ├── utils/                # AppError, isoDate, urlValidation
+│       └── validations/          # Zod schemas for auth, items, queries
+│   └── test/                     # Unit + Supertest/mongodb-memory-server API suites (14 files, 99 tests)
+├── seed.js                       # Seeds demo member/admin accounts and sample assets across all 5 statuses
+├── docker-compose.yml            # Express API + MongoDB 7 compose setup
+├── CODE0_LOG.md                  # Honest activity log for Code0 + QA contributions
+└── .github/workflows/ci.yml      # Automated lint, server tests, client tests, and client build
 ```
-
----
-
-## API Endpoint Table
-
-> Direct backend URLs are mounted at root (e.g. `http://localhost:5001/v1/...`). In Vite local dev (`http://localhost:5173`), `/api/*` proxies to the backend with `/api` stripped.
-
-| Method   | Endpoint                         | Auth               | Description                                                               |
-| -------- | -------------------------------- | ------------------ | ------------------------------------------------------------------------- |
-| `GET`    | `/health`                        | Public             | Health check (`200 { status: "ok" }`)                                     |
-| `POST`   | `/auth/register`                 | Public             | Register a new member account, returns JWT + user                         |
-| `POST`   | `/auth/login`                    | Public             | Authenticate user, returns JWT + user                                     |
-| `POST`   | `/auth/clerk`                    | Clerk Bearer       | Exchange Clerk session token for app JWT + provisioned user               |
-| `GET`    | `/auth/me`                       | JWT / Clerk        | Get authenticated user profile                                            |
-| `PATCH`  | `/auth/me`                       | JWT / Clerk        | Update `webhookUrl` (Slack/Discord HTTPS) and notification prefs          |
-| `GET`    | `/dashboard/stats`               | JWT / Clerk        | Aggregated status counts, `needsAttention`, and timeframe buckets         |
-| `GET`    | `/items`                         | JWT / Clerk        | Paginated, filtered, searched, sorted list (owner-scoped; admin sees all) |
-| `POST`   | `/items`                         | JWT / Clerk        | Create item (`ssl` requires `hostname`; non-SSL requires `expiresAt`)     |
-| `GET`    | `/items/:id`                     | JWT / Clerk        | Get item details + latest 50 `ItemEvent` history rows (404 if not owner)  |
-| `PUT`    | `/items/:id`                     | JWT / Clerk        | Update item; forward `expiresAt` logs `renewed` and resets milestones     |
-| `DELETE` | `/items/:id`                     | JWT / Clerk        | Delete item and cascade-delete its `ItemEvent` history                    |
-| `POST`   | `/items/:id/check-now`           | JWT + Rate Limit   | Run SSRF-guarded live TLS certificate check for an SSL item               |
-| `POST`   | `/v1/api-keys`                   | JWT / Clerk        | Create a scoped `ew_live_` API key (max 5 active; full key returned once) |
-| `GET`    | `/v1/api-keys`                   | JWT / Clerk        | List active API keys (`keyPrefix`, timestamps; never raw key or hash)     |
-| `DELETE` | `/v1/api-keys/:id`               | JWT / Clerk        | Owner-scoped soft-delete revocation (`revokedAt` timestamp)               |
-| `POST`   | `/v1/ingest/items`               | `ew_live_` API Key | Idempotent single/batch (max 50) push ingest scoped to key owner          |
-| `POST`   | `/internal/jobs/daily-run`       | `X-JOB-SECRET`     | Cron endpoint guarded by `crypto.timingSafeEqual`                         |
-| `POST`   | `/internal/jobs/daily-run/admin` | JWT + `admin`      | Manual admin trigger calling the same idempotent `runDaily()` service     |
-
----
-
-## Push API
-
-Automate expiry tracking from CI/CD pipelines, cron scripts, or internal inventory collectors using scoped **Push API keys**.
-
-> **Metadata-only security notice:** Send **expiry metadata only** (`name`, `externalId`, `type`, `hostname`, `expiresAt`, `criticality`). Never send private keys, API secret values, tokens, or credentials to ExpiryWatch.
-
-### Authentication, scopes & limits
-
-- **Key format:** `ew_live_` + 32 random bytes encoded as base64url. Stored only as a SHA-256 hash; the raw key is shown once on creation. The first 12 characters (`ew_live_AbCd`) are kept for display so keys can be told apart.
-- **Headers:** `Authorization: Bearer ew_live_...` (scheme is case-insensitive) or `X-API-Key: ew_live_...`. User JWTs are rejected on `/v1/ingest/*` and `/v1/items`.
-- **Scopes:** each key is created with one or more scopes. `ingest` allows `POST /v1/ingest/items`; `read` allows `GET /v1/items` and `GET /v1/summary`. A valid key without the needed scope gets `403 FORBIDDEN`. Keys created before scopes existed stay write-only.
-- **Tenant isolation:** a key only ever sees and changes its owner's items, even if the owner is an admin.
-- **Limits:** max **5 active keys** per account; **60 requests/minute per key** for ingest and **120/minute** for reads (`429` + `Retry-After`); **300 requests/minute per client IP** before the key is even looked up (`PUBLIC_API_IP_LIMIT_PER_MIN`, raise it when many pipelines share one egress IP); **1 MB** body; **50 items** per batch; **5,000 items** per account (`MAX_ITEMS_PER_ACCOUNT`).
-- **Reverse proxies:** set `TRUST_PROXY` to the number of proxy hops in front of the API (usually `1`) so rate limits apply per client instead of to the proxy as a whole. Leave it unset when clients connect directly. `true` is rejected on purpose.
-
-### Ingest rules
-
-- **Idempotent upsert by `(owner, externalId)`**, backed by a unique database index. Parallel pipelines pushing the same item cannot create duplicates. Pushing identical data returns `unchanged` and writes nothing, so item history is not flooded by CI re-runs.
-- **Dates are strict ISO-8601:** `YYYY-MM-DD` (read as 00:00 UTC) or a timestamp with a timezone (`2027-09-01T00:00:00Z`, `...+05:30`). Anything else (`"1"`, `"09/01/2027"`, `"2027-02-30"`, a timestamp without a timezone) is rejected.
-- **SSL items:** `hostname` must be a fully qualified domain name or a public IPv4 address (`localhost.`, `127.1`, `2130706433`, single-label names and private ranges are rejected; ports `443`/`8443` only). `expiresAt` is optional: the daily job reads the real certificate and keeps re-checking it every day, even for pipeline-managed items, so a nightly push never freezes the date. `expiresAt: null` or `""` is ignored and never erases a known expiry.
-- **Warnings, not silent drops:** unknown fields (`expires_at`), a type change, or an `expiresAt` that moves earlier are reported in the result's `warnings` array.
-- **Renewals:** moving `expiresAt` forward logs a `renewed` event and resets alert milestones.
-
-### Push API endpoints
-
-| Method   | Direct server path       | Via Vite dev proxy           | Auth          | Purpose                                                                                                             |
-| -------- | ------------------------ | ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `POST`   | `/v1/api-keys`           | `/api/v1/api-keys`           | JWT / Clerk   | Create key (`{ name, scopes? }`), returns `key` once                                                                |
-| `GET`    | `/v1/api-keys`           | `/api/v1/api-keys`           | JWT / Clerk   | List active keys with scopes, usage totals and last error                                                           |
-| `GET`    | `/v1/api-keys/:id/usage` | `/api/v1/api-keys/:id/usage` | JWT / Clerk   | Daily request/item/failure counts (`?days=14`, max 90)                                                              |
-| `DELETE` | `/v1/api-keys/:id`       | `/api/v1/api-keys/:id`       | JWT / Clerk   | Owner-scoped revoke                                                                                                 |
-| `POST`   | `/v1/ingest/items`       | `/api/v1/ingest/items`       | key: `ingest` | Upsert 1 object or an array of 1-50                                                                                 |
-| `GET`    | `/v1/items`              | `/api/v1/items`              | key: `read`   | List items (`status`, `type`, `criticality`, `externalId`, `search`, `expiringWithinDays`, `page`, `limit`, `sort`) |
-| `GET`    | `/v1/summary`            | `/api/v1/summary`            | key: `read`   | Counts by status, `ok` health flag, next expiry                                                                     |
-
-> The API itself is mounted at the root (`/v1/...`). The `/api` prefix exists only where a proxy strips it (Vite in development, or a rewrite you configure on your host). The snippets in **Settings → API Keys** are generated from the base URL your build is actually configured with.
-
-### Push response and status codes
-
-```json
-{
-  "summary": { "received": 3, "created": 1, "updated": 0, "unchanged": 1, "failed": 1 },
-  "results": [
-    { "index": 0, "externalId": "prod-stripe-key", "result": "created", "id": "67c0..." },
-    {
-      "index": 1,
-      "externalId": "prod-edge-tls",
-      "result": "unchanged",
-      "id": "67c1...",
-      "warnings": ["unknown field \"expires_at\" was ignored"]
-    },
-    {
-      "index": 2,
-      "externalId": null,
-      "result": "failed",
-      "error": "externalId is required and must be a string"
-    }
-  ]
-}
-```
-
-| Status | Meaning                                                         |
-| ------ | --------------------------------------------------------------- |
-| `200`  | every item accepted (`created`, `updated` or `unchanged`)       |
-| `207`  | some items failed: inspect `results` (each carries its `index`) |
-| `422`  | every item failed                                               |
-| `400`  | malformed request (empty body, bad JSON, over 50 items)         |
-| `401`  | missing, unknown or revoked key                                 |
-| `403`  | valid key without the required scope                            |
-| `413`  | body over 1 MB                                                  |
-| `429`  | rate limited: wait `Retry-After` seconds                        |
-
-`curl --fail` only reacts to HTTP errors, so a `207` passes. In CI, also assert `summary.failed == 0` as shown below.
-
-### cURL
-
-```bash
-curl --fail-with-body -sS -X POST "http://localhost:5001/v1/ingest/items" \
-  -H "Authorization: Bearer ew_live_..." \
-  -H "Content-Type: application/json" \
-  -d '[{"externalId":"prod-api-key-1","name":"Payments API key","type":"api_key","expiresAt":"2027-09-01","criticality":"high"}]'
-
-# read side (key with the "read" scope)
-curl -sS "http://localhost:5001/v1/summary" -H "X-API-Key: ew_live_..."
-curl -sS "http://localhost:5001/v1/items?expiringWithinDays=30&status=Critical" -H "X-API-Key: ew_live_..."
-```
-
-### GitHub Actions
-
-```yaml
-- name: Push expiries to ExpiryWatch
-  env:
-    EXPIRYWATCH_API_KEY: ${{ secrets.EXPIRYWATCH_API_KEY }}
-    EXPIRYWATCH_URL: ${{ vars.EXPIRYWATCH_URL }} # e.g. https://api.example.com
-  run: |
-    curl --fail-with-body -sS -X POST "$EXPIRYWATCH_URL/v1/ingest/items" \
-      -H "Authorization: Bearer $EXPIRYWATCH_API_KEY" \
-      -H "Content-Type: application/json" \
-      -d @expiries.json | tee result.json
-    jq -e '.summary.failed == 0' result.json
-```
-
-### Operations
-
-- **Indexes are verified at startup.** If the unique `(owner, externalId)` index cannot be built, the server logs a clear error instead of failing silently.
-- **Upgrading a database that already has duplicates** (created before this index worked): back up, then run `node server/scripts/dedupe-external-ids.js` (dry run) and `--apply` to keep the oldest copy of each item and build the index.
-- **Deploying the web app and API on different hosts:** point `VITE_BACKEND_URL` at the API origin, or add a rewrite on your host that forwards `/api/*` to it with the prefix removed, so the generated snippets resolve.
-
----
-
-## Product Vision (Cloud Discovery Roadmap)
-
-The `/integrations` hub previews native zero-maintenance cloud connectors planned beyond the Push API, designed strictly around **read-only access** and **metadata-only storage** (never private keys or secret material):
-
-- **Amazon Web Services (AWS):** Cross-account IAM `AssumeRole` + `ExternalId` to auto-discover ACM certificates and Route 53 domain expirations.
-- **Google Cloud (GCP):** Scoped read-only Service Account integration to poll Cloud Domains and Certificate Manager resources.
-- **Microsoft Azure:** Multi-tenant read-only Enterprise App registration to sync Key Vault and App Service certificate metadata.
 
 ---
 
@@ -225,106 +121,225 @@ The `/integrations` hub previews native zero-maintenance cloud connectors planne
 ### Prerequisites
 
 - **Node.js 22+** (LTS) and **npm**
-- **MongoDB** (local instance, Docker, or MongoDB Atlas URI — if using Atlas, whitelist your IP in Atlas Network Access)
+- **MongoDB** (local MongoDB server, Docker container via `docker-compose`, or MongoDB Atlas connection URI)
+- **Gmail App Password** _(optional locally; required to send live emails)_ — enable 2-Step Verification on your Gmail account and create a 16-letter App Password under Google Account Security.
+- **Clerk Keys** _(required for Google OAuth and Clerk-managed sign-in/sign-up; local JWT registration/login works in headless backend tests without Clerk)._
 
-### 1. Install Dependencies
+### 1. Clone & Install Dependencies
 
 ```bash
+git clone https://github.com/Quick-Genius/Frigga_cloud.git
+cd Frigga_cloud
 npm install
 ```
 
 ### 2. Configure Environment Variables
 
-Copy `.env.example` to `.env` and fill in your local values:
+Copy the example template and create `.env` (or separate `server/.env` and `client/.env` files):
 
 ```bash
 cp .env.example .env
 ```
 
-Key variables in `.env`:
+Key environment variables:
 
-- `PORT=5001` (avoids macOS Control Center / AirPlay on `5000`)
-- `MONGO_URI=mongodb://localhost:27017/expirywatch`
-- `JWT_SECRET=<your-long-random-secret>`
-- `JOB_SECRET=<your-internal-job-secret>`
-- `CLIENT_URL=http://localhost:5173`
-- `SMTP_HOST=smtp.gmail.com`
-- `SMTP_PORT=465`
-- `SMTP_SECURE=true`
-- `SMTP_USER=<gmail-address>`
-- `SMTP_PASS=<16-char-gmail-app-password>`
-- `SMTP_FROM=ExpiryWatch <your-email@gmail.com>`
+| Variable                                     | Workspace | Description                                                                                |
+| -------------------------------------------- | --------- | ------------------------------------------------------------------------------------------ |
+| `PORT`                                       | Server    | Backend HTTP port (`5001` recommended on macOS to avoid AirPlay on `5000`)                 |
+| `MONGO_URI`                                  | Server    | MongoDB connection string                                                                  |
+| `JWT_SECRET`                                 | Server    | Secret for signing ExpiryWatch session JWTs                                                |
+| `JOB_SECRET`                                 | Server    | Secret expected in `X-JOB-SECRET` header for cron trigger                                  |
+| `CLIENT_URL`                                 | Server    | Allowed CORS origins (comma-separated, e.g. `http://localhost:5173`)                       |
+| `CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` | Server    | Clerk keys used to verify Clerk tokens and provision accounts                              |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE`    | Server    | Gmail SMTP settings (`smtp.gmail.com`, `465`, `true`)                                      |
+| `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM`      | Server    | Gmail address, 16-letter Google App Password, and display `From` header                    |
+| `TRUST_PROXY`                                | Server    | Reverse-proxy hop count (`1` on Render/Railway/Heroku; leave empty locally)                |
+| `PUBLIC_API_IP_LIMIT_PER_MIN`                | Server    | Per-IP rate limit on `/v1/*` (default `300`)                                               |
+| `MAX_ITEMS_PER_ACCOUNT`                      | Server    | Hard item cap per user account (default `5000`)                                            |
+| `VITE_BACKEND_URL`                           | Client    | Backend origin used by Vite dev proxy and production builds (e.g. `http://localhost:5001`) |
+| `VITE_API_URL`                               | Client    | API base override (`/api` in dev uses Vite proxy; direct backend URL in prod if set)       |
+| `VITE_CLERK_PUBLISHABLE_KEY`                 | Client    | Clerk publishable key for the React frontend                                               |
 
-Never commit your real `.env` file; it is covered by `.gitignore`.
+> Keep `.env`, `server/.env`, and `client/.env` out of git (all are ignored by `.gitignore`).
 
 ---
 
 ## Running the Application
 
-### Development Mode (Server + Client)
+### 1. Development Mode (Backend + Frontend)
 
 ```bash
 npm run dev
 ```
 
-- Frontend runs on `http://localhost:5173` (proxying `/api/*` to `http://localhost:5001`)
-- Backend API runs on `http://localhost:5001`
+- **Frontend:** `http://localhost:5173` (proxies `/api/*` to `VITE_BACKEND_URL`)
+- **Backend API:** `http://localhost:5001` (`GET http://localhost:5001/health` returns `200 OK`)
 
-### Seed Demo Data
+### 2. Seed Demo Data
 
-Populate demo accounts and sample items covering every status (`OK`, `Expiring soon`, `Critical`, `Expired`, `Unknown`) plus a live SSL host (`example.com:443`):
+Populate sample member and admin accounts plus assets covering every status (`Expired`, `Critical`, `Expiring soon`, `OK`, `Unknown`) and a live TLS target (`example.com:443`):
 
 ```bash
 npm run seed
 ```
 
-Demo credentials printed by `seed.js`:
+Seeded accounts:
 
 - **Member:** `demo@expirywatch.dev` / `DemoPass123!`
 - **Admin:** `admin@expirywatch.dev` / `AdminPass123!`
 
-### Docker Compose (API + MongoDB)
+### 3. Docker Compose (API + MongoDB)
 
 ```bash
 docker-compose up --build
 ```
 
-### Running Tests, Linting & Build
+### 4. Tests, Linting, Formatting & Build
 
 ```bash
-# Run all server (13 files, 60 tests) and client (12 files, 21 tests) suites -> 25 files, 81 tests
+# Run all server (14 files, 99 tests) and client (14 files, 48 tests) suites -> 28 files, 147 tests
 npm test
 
 # Server coverage report
 npm --workspace=server run test:coverage
 
-# Lint and production client build
+# ESLint + Prettier check + Vite production bundle
 npm run lint
+npm run format:check
 npm run build
 ```
 
 ---
 
-## Screenshots / Demonstration
+## API Reference & Push API
 
-> Screenshots to be added from a seeded local run (`npm run seed && npm run dev`):
->
-> - **Landing Page:** Hero, dashboard preview, and feature cards at `/`.
-> - **Dashboard View:** Status count cards (`Total`, `Expired`, `Critical`, `Expiring soon`, `OK`, `Unknown`), Needs Attention table, and Timeframe Buckets.
-> - **Items List:** Server-side filtering by status/type/criticality, search, and pagination.
-> - **Item Detail & SSL Check:** Live TLS check button (`Check now`) updating `expiresAt` and recording `ItemEvent` history.
+> Backend endpoints are mounted at root (`/v1/...`, `/items`, `/auth`, etc.). In Vite dev (`http://localhost:5173`), `/api/*` proxies to the backend with `/api` stripped.
+
+### Core Application Endpoints
+
+| Method   | Endpoint                         | Auth             | Description                                                                                       |
+| -------- | -------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| `GET`    | `/health`                        | Public           | Health check (`200 { status: "ok" }`)                                                             |
+| `POST`   | `/auth/register`                 | Public           | Register a member account, returns JWT + user                                                     |
+| `POST`   | `/auth/login`                    | Public           | Authenticate with email/password, returns JWT + user                                              |
+| `POST`   | `/auth/clerk`                    | Clerk Token      | Exchange Clerk session token for ExpiryWatch JWT                                                  |
+| `GET`    | `/auth/me`                       | JWT / Clerk      | Fetch current user profile                                                                        |
+| `PATCH`  | `/auth/me`                       | JWT / Clerk      | Update notification toggle, `emailAddress` override, and `frequency` (`daily`/`weekly`/`monthly`) |
+| `POST`   | `/auth/me/test-email`            | JWT / Clerk      | Send a Gmail SMTP test email to the configured notification inbox                                 |
+| `GET`    | `/dashboard/stats`               | JWT / Clerk      | Status counts, `needsAttention`, and upcoming renewal buckets                                     |
+| `GET`    | `/items`                         | JWT / Clerk      | Search, filter, sort, and paginate tracked items                                                  |
+| `POST`   | `/items`                         | JWT / Clerk      | Create tracked item (`ssl` requires `hostname`; non-SSL requires `expiresAt`)                     |
+| `GET`    | `/items/:id`                     | JWT / Clerk      | Item details + latest 50 `ItemEvent` records (owner-scoped `404`)                                 |
+| `PUT`    | `/items/:id`                     | JWT / Clerk      | Update item (`expiresAt` moving forward records `renewed` and resets milestones)                  |
+| `DELETE` | `/items/:id`                     | JWT / Clerk      | Delete item and cascade-delete its `ItemEvent` history                                            |
+| `POST`   | `/items/:id/check-now`           | JWT + Rate Limit | Run SSRF-guarded live TLS certificate check for an SSL item                                       |
+| `POST`   | `/internal/jobs/daily-run`       | `X-JOB-SECRET`   | Cron endpoint guarded by `crypto.timingSafeEqual`                                                 |
+| `POST`   | `/internal/jobs/daily-run/admin` | JWT + `admin`    | Manual admin trigger for `runDaily()`                                                             |
+
+### Push & Read API (`/v1/*`)
+
+> **Metadata-only security notice:** Send **expiry metadata only** (`name`, `externalId`, `type`, `hostname`, `expiresAt`, `criticality`). Never send secret values, private keys, or API tokens to ExpiryWatch.
+
+- **Key format & storage:** `ew_live_` + 32 random bytes (`base64url`). Stored only as a SHA-256 hash; full token is revealed once at creation, with the 12-character `keyPrefix` kept for display.
+- **Scopes & Auth headers:** Pass `Authorization: Bearer ew_live_...` or `X-API-Key: ew_live_...`. `ingest` permits `POST /v1/ingest/items`; `read` permits `GET /v1/items` and `GET /v1/summary`. User JWTs are rejected on `/v1/ingest/*` and `/v1/summary`.
+- **Rate limits & caps:** Max **5 active keys** per user; **60 req/min per key** for ingest; **120 req/min per key** for reads (`429` + `Retry-After`); **300 req/min per IP** (`PUBLIC_API_IP_LIMIT_PER_MIN`); max **50 items** per batch; strict ISO-8601 date validation (`YYYY-MM-DD` or timezone-aware ISO timestamps); idempotent upsert by `(owner, externalId)`.
+
+| Method   | Endpoint                 | Auth          | Purpose                                                                                                                  |
+| -------- | ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `POST`   | `/v1/api-keys`           | JWT / Clerk   | Create scoped `ew_live_` key (`{ name, scopes }`)                                                                        |
+| `GET`    | `/v1/api-keys`           | JWT / Clerk   | List active keys with scopes and usage totals                                                                            |
+| `GET`    | `/v1/api-keys/:id/usage` | JWT / Clerk   | Daily request/item/failure counts (`?days=14`, max `90`)                                                                 |
+| `DELETE` | `/v1/api-keys/:id`       | JWT / Clerk   | Owner-scoped revocation (`revokedAt`)                                                                                    |
+| `POST`   | `/v1/ingest/items`       | key: `ingest` | Upsert 1 object or array of 1–50 items (`200`, `207` partial, `422` all failed)                                          |
+| `GET`    | `/v1/items`              | key: `read`   | Filterable list (`status`, `type`, `criticality`, `externalId`, `search`, `expiringWithinDays`, `page`, `limit`, `sort`) |
+| `GET`    | `/v1/summary`            | key: `read`   | Status counts, `ok` health flag, and next expiry                                                                         |
+
+#### cURL Example
+
+```bash
+# Push or update items (idempotent by externalId)
+curl --fail-with-body -sS -X POST "http://localhost:5001/v1/ingest/items" \
+  -H "Authorization: Bearer ew_live_..." \
+  -H "Content-Type: application/json" \
+  -d '[{"externalId":"prod-api-key-1","name":"Payments API key","type":"api_key","expiresAt":"2027-09-01","criticality":"high"}]'
+
+# Read summary / expiring items (requires "read" scope)
+curl -sS "http://localhost:5001/v1/summary" -H "X-API-Key: ew_live_..."
+curl -sS "http://localhost:5001/v1/items?expiringWithinDays=30&status=Critical" -H "X-API-Key: ew_live_..."
+```
+
+#### GitHub Actions Snippet
+
+```yaml
+- name: Push expiries to ExpiryWatch
+  env:
+    EXPIRYWATCH_API_KEY: ${{ secrets.EXPIRYWATCH_API_KEY }}
+    EXPIRYWATCH_URL: ${{ vars.EXPIRYWATCH_URL }}
+  run: |
+    curl --fail-with-body -sS -X POST "$EXPIRYWATCH_URL/v1/ingest/items" \
+      -H "Authorization: Bearer $EXPIRYWATCH_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d @expiries.json | tee result.json
+    jq -e '.summary.failed == 0' result.json
+```
+
+### Product Vision (Cloud Discovery Roadmap)
+
+The `/integrations` hub previews zero-maintenance read-only cloud connectors planned alongside the Push API:
+
+- **AWS:** Cross-account IAM `AssumeRole` + `ExternalId` for ACM certificates and Route 53 domains.
+- **GCP:** Scoped read-only Service Account for Cloud Domains and Certificate Manager.
+- **Azure:** Multi-tenant read-only Enterprise App registration for Key Vault and App Service certificates.
 
 ---
 
-## Known Limitations
+## Demonstration Walkthrough
 
-- **Gmail SMTP App Password Requirement:** Standard Gmail passwords do not work over SMTP when 2-Step Verification is enabled; `SMTP_PASS` must be a Google App Password. When `SMTP_USER` or `SMTP_PASS` is unset or a placeholder locally, email sending is safely skipped.
-- **Denormalised Status Freshness:** `Item.status` is persisted on create, update, `check-now`, and daily job runs. Between daily runs, a status can lag by up to 24 hours relative to wall-clock midnight.
-- **SSRF Blocklist Model:** Host/IP validation uses a comprehensive IPv4/IPv6 blocklist (loopback, RFC 1918, link-local, unique-local, IPv4-mapped, cloud metadata) rather than a public-domain allowlist, and restricts TLS ports to `{443, 8443}`.
-- **Scope Boundaries:** Single channel per notification type (Email + Slack/Discord webhook), minimal `member`/`admin` roles without an admin management UI, and no WHOIS/RDAP domain registrar scraping.
+You can verify every core workflow live at **https://frigga-cloud-6yf9.vercel.app** or locally after running `npm run seed && npm run dev`:
+
+1. **Authenticate (`/login` / `/register`):** Sign in with Google OAuth or email/password via Clerk and exchange the session cleanly with `POST /auth/clerk`.
+2. **Fleet Overview (`/dashboard`):** Inspect portfolio health percentage, counts across all 5 statuses, **Needs Attention** items, and upcoming timeframe buckets.
+3. **Filter & Inspect (`/items` → `/items/:id`):** Filter by `SSL`, `API Key`, `Domain`, or `Subscription`, open an SSL asset (`example.com:443`), and click **Check now** to fetch the live TLS certificate expiration (`expiresAt`) and record a `checked` entry in **Event History**.
+4. **Notification Settings & Live Email Test (`/settings`):** Toggle Gmail SMTP digests, choose `Daily` / `Weekly` / `Monthly` frequency, customize the delivery email via **Change email**, and click **Send test email** to receive a formatted HTML verification email in your inbox.
+5. **CI/CD Push & Read API (`/integrations` → `/settings/api-keys`):** Create a scoped `ew_live_` key, copy it once from the modal, push an item with `curl`, and observe 14-day usage bars and API-managed item badges in the UI.
 
 ---
 
 ## AI Development Experience (Code0)
 
-The **Code0 VS Code Extension (`frigga.code0`)** was used during this assessment, and every AI-assisted output was independently reviewed and verified with automated tests and manual checks before being accepted. The full, activity-by-activity log — what was asked, how Code0 helped, what was independently verified, and the final outcome — is in [CODE0_LOG.md](./CODE0_LOG.md).
+I used the **Code0 VS Code Extension (`frigga.code0`)** during development to plan the architecture, structure security audits, and scaffold/build the Push API and Integrations workflows. Rather than accepting generated code blindly, every Code0 output was reviewed line by line, hardened against edge cases (Express 5 read-only `req.query`, SSRF IPv6 ranges, atomic DB writes, dark-mode accessibility), and validated with automated Vitest + Supertest suites.
+
+When Code0 hit its OpenRouter daily request quota (`87/50`) partway through building the Push API feature, I completed the remaining frontend wiring, bug fixes, full QA hardening, Gmail SMTP migration, and test expansion with **Gemini / Antigravity**.
+
+### Specific Code0 Development Tasks (4 Documented Activities)
+
+1. **Multi-Phase Architecture & Schema Planning (`plan.md`, `.code0/tasks/...`)**
+   - **How Code0 helped:** Generated the phased build plan (`a`–`i`), Mongoose model schemas and compound index design (`User`, `Item`, `ItemEvent`, `JobRun`), UTC start-of-day criticality threshold spec, and SSRF defense checklist.
+   - **Independent verification:** Audited Express 5 request handling and SSRF rules manually; discovered `req.query` is read-only in Express 5 (requiring `req.validatedQuery`) and expanded IPv6 SSRF checks (`::ffff:0:0/96`, `fc00::/7`, `fe80::/10`, `fd00:ec2::254`) before coding.
+   - **Outcome:** Established a clear, maintainable blueprint with zero scope creep.
+
+2. **Codebase Security Audit & Edge-Case Checklist**
+   - **How Code0 helped:** Structured a security audit checklist covering consistent error envelopes, owner-scoped authorization (`404` vs `403` ID-enumeration leakage), JWT `sub` validation, webhook redirect safety, and `JobRun` retry deduplication.
+   - **Independent verification:** Wrote and ran Supertest integration cases in `server/test/api/securityAndEdgeCases.test.js` verifying malformed ObjectId `sub` claims return `401` (not `400 CastError`), webhook clients enforce `maxRedirects: 0`, and daily job retries preserve `perOwnerDigests`.
+   - **Outcome:** Closed auth, redirect, and idempotency edge cases cleanly under automated test coverage.
+
+3. **Push API & Scoped API Keys Backend Scaffolding (`ApiKey`, `apiKeyAuth`, `ingestService`)**
+   - **How Code0 helped:** Drafted the SHA-256 `ApiKey` model, timing-safe auth middleware, `/v1/api-keys` CRUD router, `/v1/ingest` batch upsert service, and initial Supertest specs before hitting the OpenRouter quota limit.
+   - **Independent verification:** Ran ESLint + Supertest and inspected every line, catching and fixing 6 real bugs: `/v1/ingest` mounted `/` instead of `/items` (`404`), duplicate `keyHash` indexes + exposed `keyHash` in `toJSON`, an out-of-scope `app` `ReferenceError` in the test file, missing `renewalUrl`/field length validations, non-atomic `lastUsedAt` throttling, and daily job skipping `source: 'api'` SSL items.
+   - **Outcome:** Turned the draft into a production-hardened Push/Read API backed by passing Supertest suites (`apiKeysIngest.test.js`, `apiHardening.test.js`).
+
+4. **Integrations Hub & API Keys UI Pages (`Integrations.jsx`, `SettingsApiKeys.jsx`)**
+   - **How Code0 helped:** Generated initial React layouts for `/integrations` (active Push API card + upcoming cloud connectors) and `/settings/api-keys` (key creation, active list, cURL & GitHub Actions snippets).
+   - **Independent verification:** Audited routing, UX, and styling; wired missing routes in `App.jsx` and navigation links in `Navbar.jsx` / `Settings.jsx`, replaced `window.confirm` with accessible `Modal` dialogs for one-time key display and revocation, added dark-mode CSS parity, and wrote React Testing Library specs (`Integrations.test.jsx`, `SettingsApiKeys.test.jsx`).
+   - **Outcome:** Both pages render cleanly across light and dark themes with automated UI test coverage.
+
+For the full file-by-file breakdown of Code0 outputs and QA fixes, see [CODE0_LOG.md](./CODE0_LOG.md).
+
+---
+
+## Known Limitations
+
+- **Gmail SMTP App Password Requirement:** Standard Gmail passwords fail SMTP authentication when 2-Step Verification is enabled; `SMTP_PASS` must be a 16-letter Google App Password. If `SMTP_USER` or `SMTP_PASS` is unset or a placeholder locally, email sending is safely skipped without error.
+- **Denormalised Status Freshness:** `Item.status` is recomputed on create, update, ingest, `check-now`, and daily job runs. Between scheduled runs, status labels can lag by up to 24 hours relative to UTC midnight.
+- **SSRF Blocklist Model:** Host/IP validation blocks private, loopback, link-local, unique-local, IPv4-mapped, and cloud metadata ranges rather than maintaining a domain allowlist, and restricts TLS checks to ports `{443, 8443}`.
+- **Channel & Role Scope:** Email digests (Gmail SMTP) are live while Slack/Discord webhooks remain marked _Coming soon_ in Preferences; roles are scoped to `member` and `admin` without an admin user-management UI, and WHOIS/RDAP domain scraping is out of scope.
