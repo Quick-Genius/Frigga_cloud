@@ -65,6 +65,7 @@ export function apiKeyAuth(scope) {
     };
     req.apiKey = {
       id: apiKey._id.toString(),
+      name: apiKey.name,
       keyPrefix: apiKey.keyPrefix,
       scopes,
     };

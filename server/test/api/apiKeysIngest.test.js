@@ -480,6 +480,62 @@ describe('API keys + ingest', () => {
     expect(updatedSsl.status).toBe('OK');
   });
 
+  it('verifies active API keys via GET /v1/verify and rejects revoked, invalid, or JWT requests', async () => {
+    await setupUsers();
+
+    const create = await request(app)
+      .post('/v1/api-keys')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ name: 'Verify Check Key', scopes: ['ingest'] });
+    expect(create.status).toBe(201);
+    const rawKey = create.body.key;
+
+    await request(app).post('/v1/ingest/items').set('Authorization', `Bearer ${rawKey}`).send({
+      externalId: 'verify-item-1',
+      name: 'Verify Item',
+      type: 'domain',
+      expiresAt: '2027-08-01',
+    });
+
+    const okRes = await request(app).get('/v1/verify').set('Authorization', `Bearer ${rawKey}`);
+    expect(okRes.status).toBe(200);
+    expect(okRes.body).toEqual({
+      valid: true,
+      key: {
+        id: create.body.id,
+        name: 'Verify Check Key',
+        keyPrefix: create.body.keyPrefix,
+        scopes: ['ingest'],
+      },
+      owner: {
+        id: expect.any(String),
+        itemCount: 1,
+      },
+    });
+
+    const xKeyRes = await request(app).get('/v1/verify').set('X-API-Key', rawKey);
+    expect(xKeyRes.status).toBe(200);
+
+    const jwtRejected = await request(app)
+      .get('/v1/verify')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(jwtRejected.status).toBe(401);
+
+    const badRejected = await request(app)
+      .get('/v1/verify')
+      .set('Authorization', 'Bearer ew_live_bogus_key_000000');
+    expect(badRejected.status).toBe(401);
+
+    await request(app)
+      .delete(`/v1/api-keys/${create.body.id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+
+    const revokedRejected = await request(app)
+      .get('/v1/verify')
+      .set('Authorization', `Bearer ${rawKey}`);
+    expect(revokedRejected.status).toBe(401);
+  });
+
   afterAll(async () => {
     await disconnectTestDB();
   });

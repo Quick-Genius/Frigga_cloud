@@ -28,8 +28,11 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  if (config.skipAuth) {
+    return config;
+  }
   const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-  if (token) {
+  if (token && !config.headers?.Authorization && !config.headers?.['X-API-Key']) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { apiKeyAuth } from '../middleware/apiKeyAuth.js';
-import { publicIpLimiter, readRateLimiter } from '../middleware/rateLimit.js';
+import { readRateLimiter, publicIpLimiter } from '../middleware/rateLimit.js';
+import { Item } from '../models/Item.js';
 import { recordKeyUsage } from '../services/apiKeyUsage.js';
 import {
   listItemsForKey,
@@ -45,5 +46,51 @@ router.get(
     }
   }
 );
+
+router.get('/verify', publicIpLimiter, apiKeyAuth(), readRateLimiter, async (req, res, next) => {
+  try {
+    const itemCount = await Item.countDocuments({
+      owner: new mongoose.Types.ObjectId(req.user.id),
+    });
+    res.status(200).json({
+      valid: true,
+      key: {
+        id: req.apiKey.id,
+        name: req.apiKey.name,
+        keyPrefix: req.apiKey.keyPrefix,
+        scopes: req.apiKey.scopes,
+      },
+      owner: {
+        id: req.user.id,
+        itemCount,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/verify', publicIpLimiter, apiKeyAuth(), readRateLimiter, async (req, res, next) => {
+  try {
+    const itemCount = await Item.countDocuments({
+      owner: new mongoose.Types.ObjectId(req.user.id),
+    });
+    res.status(200).json({
+      valid: true,
+      key: {
+        id: req.apiKey.id,
+        name: req.apiKey.name,
+        keyPrefix: req.apiKey.keyPrefix,
+        scopes: req.apiKey.scopes,
+      },
+      owner: {
+        id: req.user.id,
+        itemCount,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;

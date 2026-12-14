@@ -253,4 +253,77 @@ describe('SettingsApiKeys page', () => {
     expect(snippets.gha).toContain("jq -e '.summary.failed == 0'");
     expect(snippets.read).toContain('/v1/summary');
   });
+
+  it('tests a newly created key inside the modal and verifies pasted keys via GET /v1/verify', async () => {
+    const user = userEvent.setup();
+    api.get.mockImplementation((url) => {
+      if (url === '/v1/api-keys') {
+        return Promise.resolve({ data: { keys: [] } });
+      }
+      if (url === '/v1/verify') {
+        return Promise.resolve({
+          data: {
+            valid: true,
+            key: {
+              id: 'k3',
+              name: 'CI Verify Key',
+              keyPrefix: 'ew_live_abcd',
+              scopes: ['ingest', 'read'],
+            },
+            owner: { id: 'u1', itemCount: 4 },
+          },
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.post.mockResolvedValueOnce({
+      data: {
+        id: 'k3',
+        key: 'ew_live_abcd_secret_98765',
+        keyPrefix: 'ew_live_abcd',
+        name: 'CI Verify Key',
+        scopes: ['ingest', 'read'],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <SettingsApiKeys />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/no active api keys/i)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/create new api key/i), 'CI Verify Key');
+    await user.click(screen.getByRole('button', { name: /create key/i }));
+
+    const modal = await screen.findByRole('dialog');
+    await user.click(within(modal).getByRole('button', { name: /test this key/i }));
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith('/v1/verify', {
+        skipAuth: true,
+        headers: { Authorization: 'Bearer ew_live_abcd_secret_98765' },
+      });
+    });
+    expect(
+      await within(modal).findByText(
+        /valid key "CI Verify Key".*Push & Read access.*4 items in scope/i
+      )
+    ).toBeInTheDocument();
+
+    await user.click(within(modal).getByRole('button', { name: /done/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /test a key/i }));
+    await user.type(screen.getByLabelText(/verify an api key/i), 'ew_live_revoked_key');
+
+    api.get.mockRejectedValueOnce({
+      response: { data: { error: { message: 'Invalid API key' } } },
+    });
+    await user.click(screen.getByRole('button', { name: /verify key/i }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Invalid API key');
+  });
 });

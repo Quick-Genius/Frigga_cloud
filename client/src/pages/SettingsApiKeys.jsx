@@ -6,11 +6,13 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   ChevronDown,
   Copy,
   KeyRound,
   Plus,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import Modal from '../components/Modal.jsx';
@@ -160,6 +162,12 @@ export default function SettingsApiKeys() {
   const [openUsage, setOpenUsage] = useState(null);
   const [usageById, setUsageById] = useState({});
   const [usageErrors, setUsageErrors] = useState({});
+  const [modalVerifyStatus, setModalVerifyStatus] = useState(null);
+  const [verifyingModal, setVerifyingModal] = useState(false);
+  const [verifierOpen, setVerifierOpen] = useState(false);
+  const [verifyKeyInput, setVerifyKeyInput] = useState('');
+  const [verifierStatus, setVerifierStatus] = useState(null);
+  const [verifyingInput, setVerifyingInput] = useState(false);
 
   const nameInputRef = useRef(null);
   const snippets = useMemo(() => buildSnippets(publicApiBase()), []);
@@ -214,6 +222,7 @@ export default function SettingsApiKeys() {
 
     setError('');
     setCreatedKey(null);
+    setModalVerifyStatus(null);
     setCopiedKey(false);
     setCreating(true);
     try {
@@ -262,6 +271,37 @@ export default function SettingsApiKeys() {
       setTimeout(() => setCopiedSnippet(''), 2000);
     } catch {
       setCopiedSnippet('');
+    }
+  }
+
+  async function runKeyVerify(rawKey, setStatus, setBusy) {
+    const trimmed = String(rawKey || '').trim();
+    if (!trimmed) {
+      setStatus({ tone: 'error', message: 'Paste an ew_live_ API key to verify.' });
+      return;
+    }
+
+    setBusy(true);
+    setStatus(null);
+    try {
+      const { data } = await api.get('/v1/verify', {
+        skipAuth: true,
+        headers: { Authorization: `Bearer ${trimmed}` },
+      });
+      const granted = (data?.key?.scopes || []).map((s) => SCOPE_NAMES[s] || s).join(' & ');
+      const count = data?.owner?.itemCount ?? 0;
+      const itemLabel = count === 1 ? '1 item' : `${count} items`;
+      setStatus({
+        tone: 'ok',
+        message: `Valid key "${data?.key?.name}" (${data?.key?.keyPrefix}…) · ${granted || 'Active'} access · ${itemLabel} in scope.`,
+      });
+    } catch (err) {
+      setStatus({
+        tone: 'error',
+        message: extractErrorMessage(err, 'API key verification failed'),
+      });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -359,7 +399,71 @@ export default function SettingsApiKeys() {
               creation.
             </div>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            aria-expanded={verifierOpen}
+            onClick={() => {
+              setVerifierOpen((prev) => !prev);
+              setVerifierStatus(null);
+            }}
+          >
+            <ShieldCheck size={14} />
+            {verifierOpen ? 'Close tester' : 'Test a key'}
+          </button>
         </div>
+
+        {verifierOpen && (
+          <div className="group-row group-row-field delivery-email-row">
+            <div className="field">
+              <label htmlFor="verify-api-key-input">Verify an API key</label>
+              <div className="input-action-row">
+                <input
+                  id="verify-api-key-input"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={verifyKeyInput}
+                  onChange={(e) => {
+                    setVerifyKeyInput(e.target.value);
+                    if (verifierStatus) setVerifierStatus(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      runKeyVerify(verifyKeyInput, setVerifierStatus, setVerifyingInput);
+                    }
+                  }}
+                  placeholder="Paste an ew_live_... key to test against /v1/verify"
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={verifyingInput || !verifyKeyInput.trim()}
+                  onClick={() => runKeyVerify(verifyKeyInput, setVerifierStatus, setVerifyingInput)}
+                >
+                  {verifyingInput ? 'Verifying...' : 'Verify key'}
+                </button>
+              </div>
+              <div className="field-hint-row">
+                <span>
+                  Calls <code>GET /v1/verify</code> using only this key — nothing is stored or
+                  counted toward ingest limits.
+                </span>
+              </div>
+              {verifierStatus && (
+                <div className="inline-status" data-tone={verifierStatus.tone} role="status">
+                  {verifierStatus.tone === 'ok' ? (
+                    <CheckCircle2 size={14} />
+                  ) : (
+                    <AlertCircle size={14} />
+                  )}
+                  <span>{verifierStatus.message}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {loading && <KeysSkeleton />}
 
@@ -522,8 +626,40 @@ export default function SettingsApiKeys() {
             </button>
           </div>
 
+          {modalVerifyStatus && (
+            <div
+              className="inline-status"
+              data-tone={modalVerifyStatus.tone}
+              role="status"
+              style={{ marginTop: 12 }}
+            >
+              {modalVerifyStatus.tone === 'ok' ? (
+                <CheckCircle2 size={14} />
+              ) : (
+                <AlertCircle size={14} />
+              )}
+              <span>{modalVerifyStatus.message}</span>
+            </div>
+          )}
+
           <div className="modal-actions">
-            <button type="button" className="btn btn-primary" onClick={() => setCreatedKey(null)}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={verifyingModal}
+              onClick={() => runKeyVerify(createdKey.key, setModalVerifyStatus, setVerifyingModal)}
+            >
+              <ShieldCheck size={14} />
+              {verifyingModal ? 'Testing...' : 'Test this key'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setCreatedKey(null);
+                setModalVerifyStatus(null);
+              }}
+            >
               Done
             </button>
           </div>
