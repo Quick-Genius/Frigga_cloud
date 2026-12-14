@@ -61,6 +61,46 @@ You can verify every workflow live at **https://frigga-cloud-6yf9.vercel.app** o
 
 ---
 
+## Screenshots & Demonstration
+
+### Expiry Dashboard (`/dashboard`)
+
+Portfolio health score ring, status summary cards (`Total`, `OK`, `Expiring soon`, `Critical`, `Expired`, `Unknown`), **Needs Attention** priority feed, and upcoming renewal timeframe buckets.
+
+![Expiry Dashboard](./docs/screenshots/dashboard.jpg)
+
+### Tracked Items Inventory (`/items`)
+
+Searchable, filterable, and sortable asset table across SSL certificates, domains, API keys, subscriptions, and software licenses (including API-managed item badges).
+
+![Tracked Items Inventory](./docs/screenshots/items.jpg)
+
+### Notification Settings (`/settings`)
+
+Configurable Gmail SMTP digest toggle, `Daily` / `Weekly` / `Monthly` cadence selector, custom notification delivery email override, and **Send test email** verification.
+
+![Notification Settings](./docs/screenshots/settings.png)
+
+### Integrations Hub (`/integrations`) & Push API Keys (`/settings/api-keys`)
+
+Cloud discovery roadmap alongside active scoped `ew_live_` API key management (`Push items` / `Read items` permissions, 14-day usage analytics, and ready-to-copy cURL / GitHub Actions snippets).
+
+|                     Integrations Hub                     |                   Scoped API Keys                   |
+| :------------------------------------------------------: | :-------------------------------------------------: |
+| ![Integrations Hub](./docs/screenshots/integrations.png) | ![Scoped API Keys](./docs/screenshots/api-keys.png) |
+
+### Quick End-to-End Walkthrough
+
+You can verify every workflow live at **https://frigga-cloud-6yf9.vercel.app** or locally after running `npm run seed && npm run dev`:
+
+1. **Authenticate (`/login` / `/register`):** Sign in with Google OAuth or email/password via Clerk and exchange the session cleanly via `POST /auth/clerk`.
+2. **Fleet Overview (`/dashboard`):** Inspect portfolio health, **Needs Attention** items, and upcoming timeframe buckets.
+3. **Filter & Inspect (`/items` → `/items/:id`):** Filter by `SSL`, `API Key`, `Domain`, or `Subscription`, open an SSL asset (`example.com:443`), and click **Check now** to fetch live TLS certificate expiration and log an **Event History** entry.
+4. **Notification Settings & Live Email Test (`/settings`):** Choose `Daily` / `Weekly` / `Monthly`, set a custom delivery email via **Change email**, and click **Send test email** via Gmail SMTP.
+5. **CI/CD Push & Read API (`/integrations` → `/settings/api-keys`):** Create a scoped `ew_live_` key, test it via **Test this key** (`GET /v1/verify`), push an item with `curl`, and monitor usage in the UI.
+
+---
+
 ## Features & Functionality
 
 - **Landing Experience & Integrations Hub:** Clean onboarding landing page at `/` and an `/integrations` hub featuring active CI/CD Push & Read API integration alongside upcoming cloud connector previews.
@@ -368,7 +408,8 @@ For the full file-by-file breakdown of Code0 outputs and QA fixes, see [CODE0_LO
 
 ## Known Limitations
 
+- **Limited Production System Integrations:** Production integrations are currently limited to the scoped Push/Read REST API (`ew_live_` keys via cURL or GitHub Actions), direct TLS hostname checks, and Gmail SMTP email alerts. Native one-click connectors for cloud providers (AWS, GCP, Azure shown as _Coming soon_ in `/integrations`), secret managers, Kubernetes/Terraform state sync, and Slack/Discord/PagerDuty webhooks are not yet active for production environments.
 - **Gmail SMTP App Password Requirement:** Standard Gmail passwords fail SMTP authentication when 2-Step Verification is enabled; `SMTP_PASS` must be a 16-letter Google App Password. If `SMTP_USER` or `SMTP_PASS` is unset or a placeholder locally, email sending is safely skipped without error.
 - **Denormalised Status Freshness:** `Item.status` is recomputed on create, update, ingest, `check-now`, and daily job runs. Between scheduled runs, status labels can lag by up to 24 hours relative to UTC midnight.
 - **SSRF Blocklist Model:** Host/IP validation blocks private, loopback, link-local, unique-local, IPv4-mapped, and cloud metadata ranges rather than maintaining a domain allowlist, and restricts TLS checks to ports `{443, 8443}`.
-- **Channel & Role Scope:** Email digests (Gmail SMTP) are live while Slack/Discord webhooks remain marked _Coming soon_ in Preferences; roles are scoped to `member` and `admin` without an admin user-management UI, and WHOIS/RDAP domain scraping is out of scope.
+- **Role & Discovery Scope:** Roles are scoped to `member` and `admin` without an admin user-management UI, and automated WHOIS/RDAP domain registrar scraping is out of scope.
