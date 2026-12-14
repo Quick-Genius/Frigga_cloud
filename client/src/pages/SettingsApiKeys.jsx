@@ -280,6 +280,14 @@ export default function SettingsApiKeys() {
       setStatus({ tone: 'error', message: 'Paste an ew_live_ API key to verify.' });
       return;
     }
+    if (!trimmed.startsWith('ew_live_')) {
+      setStatus({
+        tone: 'error',
+        message:
+          'Only ExpiryWatch keys starting with ew_live_ can be verified here. Do not paste third-party API secrets — track their expiry date instead via Add item.',
+      });
+      return;
+    }
 
     setBusy(true);
     setStatus(null);
@@ -416,7 +424,7 @@ export default function SettingsApiKeys() {
         {verifierOpen && (
           <div className="group-row group-row-field delivery-email-row">
             <div className="field">
-              <label htmlFor="verify-api-key-input">Verify an API key</label>
+              <label htmlFor="verify-api-key-input">Verify an ExpiryWatch API key</label>
               <div className="input-action-row">
                 <input
                   id="verify-api-key-input"

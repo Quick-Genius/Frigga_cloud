@@ -317,7 +317,15 @@ describe('SettingsApiKeys page', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /test a key/i }));
-    await user.type(screen.getByLabelText(/verify an api key/i), 'ew_live_revoked_key');
+    const verifyInput = screen.getByLabelText(/verify an.*api key/i);
+    await user.type(verifyInput, 'sk-live-external-third-party-key');
+    await user.click(screen.getByRole('button', { name: /verify key/i }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /only expirywatch keys starting with ew_live_/i
+    );
+
+    await user.clear(verifyInput);
+    await user.type(verifyInput, 'ew_live_revoked_key');
 
     api.get.mockRejectedValueOnce({
       response: { data: { error: { message: 'Invalid API key' } } },
