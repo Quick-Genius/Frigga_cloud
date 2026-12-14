@@ -55,14 +55,14 @@
 
 ```mermaid
 flowchart LR
-  User["React 19 Client - Vite & Vercel"] -->|OAuth and Email Auth| Clerk["Clerk Identity"]
+  User["React 19 Client - Vite and Vercel"] -->|OAuth and Email Auth| Clerk["Clerk Identity"]
   User -->|Bearer JWT API Calls| API["Express 5 API Server"]
-  CI["CI Pipelines & Scripts"] -->|API Key Bearer or X-API-Key| API
+  CI["CI Pipelines and Scripts"] -->|API Key Bearer or X-API-Key| API
   Cron["Scheduled Cron or Admin"] -->|Job Secret or Admin JWT| API
 
-  API --> MW["CORS, Helmet, RateLimit, Auth & Zod"]
-  MW --> Services["Item, Ingest, PublicAPI, Dashboard & Job Services"]
-  Services --> Mongo[("MongoDB - Users, Items, Events, Jobs, ApiKeys")]
+  API --> MW["CORS, Helmet, RateLimit, Auth and Zod"]
+  MW --> Services["Item, Ingest, PublicAPI, Dashboard and Job Services"]
+  Services --> Mongo[(MongoDB Database)]
   Services -->|DNS SSRF Guard and TLS SNI| TargetTLS["External TLS Host - Ports 443 or 8443"]
   Services -->|HTML Digest and Test Emails| GmailSMTP["Gmail SMTP via Nodemailer"]
 ```
