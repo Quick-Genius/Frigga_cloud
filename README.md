@@ -9,15 +9,55 @@
 
 ## Table of Contents
 
-1. [Features & Functionality](#features--functionality)
-2. [Technologies Used](#technologies-used)
-3. [Application Architecture](#application-architecture)
-4. [Setup & Installation](#setup--installation)
-5. [Running the Application](#running-the-application)
-6. [API Reference & Push API](#api-reference--push-api)
-7. [Demonstration Walkthrough](#demonstration-walkthrough)
+1. [Screenshots & Demonstration](#screenshots--demonstration)
+2. [Features & Functionality](#features--functionality)
+3. [Technologies Used](#technologies-used)
+4. [Application Architecture](#application-architecture)
+5. [Setup & Installation](#setup--installation)
+6. [Running the Application](#running-the-application)
+7. [API Reference & Push API](#api-reference--push-api)
 8. [AI Development Experience (Code0)](#ai-development-experience-code0)
 9. [Known Limitations](#known-limitations)
+
+---
+
+## Screenshots & Demonstration
+
+### Expiry Dashboard (`/dashboard`)
+
+Portfolio health score ring, status summary cards (`Total`, `OK`, `Expiring soon`, `Critical`, `Expired`, `Unknown`), **Needs Attention** priority feed, and upcoming renewal timeframe buckets.
+
+![Expiry Dashboard](./docs/screenshots/dashboard.jpg)
+
+### Tracked Items Inventory (`/items`)
+
+Searchable, filterable, and sortable asset table across SSL certificates, domains, API keys, subscriptions, and software licenses (including API-managed item badges).
+
+![Tracked Items Inventory](./docs/screenshots/items.jpg)
+
+### Notification Settings (`/settings`)
+
+Configurable Gmail SMTP digest toggle, `Daily` / `Weekly` / `Monthly` cadence selector, custom notification delivery email override, and **Send test email** verification.
+
+![Notification Settings](./docs/screenshots/settings.png)
+
+### Integrations Hub (`/integrations`) & Push API Keys (`/settings/api-keys`)
+
+Cloud discovery roadmap alongside active scoped `ew_live_` API key management (`Push items` / `Read items` permissions, 14-day usage analytics, and ready-to-copy cURL / GitHub Actions snippets).
+
+|                     Integrations Hub                     |                   Scoped API Keys                   |
+| :------------------------------------------------------: | :-------------------------------------------------: |
+| ![Integrations Hub](./docs/screenshots/integrations.png) | ![Scoped API Keys](./docs/screenshots/api-keys.png) |
+
+### Quick End-to-End Walkthrough
+
+You can verify every workflow live at **https://frigga-cloud-6yf9.vercel.app** or locally after running `npm run seed && npm run dev`:
+
+1. **Authenticate (`/login` / `/register`):** Sign in with Google OAuth or email/password via Clerk and exchange the session cleanly via `POST /auth/clerk`.
+2. **Fleet Overview (`/dashboard`):** Inspect portfolio health, **Needs Attention** items, and upcoming timeframe buckets.
+3. **Filter & Inspect (`/items` → `/items/:id`):** Filter by `SSL`, `API Key`, `Domain`, or `Subscription`, open an SSL asset (`example.com:443`), and click **Check now** to fetch live TLS certificate expiration and log an **Event History** entry.
+4. **Notification Settings & Live Email Test (`/settings`):** Choose `Daily` / `Weekly` / `Monthly`, set a custom delivery email via **Change email**, and click **Send test email** via Gmail SMTP.
+5. **CI/CD Push & Read API (`/integrations` → `/settings/api-keys`):** Create a scoped `ew_live_` key, test it via **Test this key** (`GET /v1/verify`), push an item with `curl`, and monitor usage in the UI.
 
 ---
 
@@ -291,18 +331,6 @@ The `/integrations` hub previews zero-maintenance read-only cloud connectors pla
 - **AWS:** Cross-account IAM `AssumeRole` + `ExternalId` for ACM certificates and Route 53 domains.
 - **GCP:** Scoped read-only Service Account for Cloud Domains and Certificate Manager.
 - **Azure:** Multi-tenant read-only Enterprise App registration for Key Vault and App Service certificates.
-
----
-
-## Demonstration Walkthrough
-
-You can verify every core workflow live at **https://frigga-cloud-6yf9.vercel.app** or locally after running `npm run seed && npm run dev`:
-
-1. **Authenticate (`/login` / `/register`):** Sign in with Google OAuth or email/password via Clerk and exchange the session cleanly with `POST /auth/clerk`.
-2. **Fleet Overview (`/dashboard`):** Inspect portfolio health percentage, counts across all 5 statuses, **Needs Attention** items, and upcoming timeframe buckets.
-3. **Filter & Inspect (`/items` → `/items/:id`):** Filter by `SSL`, `API Key`, `Domain`, or `Subscription`, open an SSL asset (`example.com:443`), and click **Check now** to fetch the live TLS certificate expiration (`expiresAt`) and record a `checked` entry in **Event History**.
-4. **Notification Settings & Live Email Test (`/settings`):** Toggle Gmail SMTP digests, choose `Daily` / `Weekly` / `Monthly` frequency, customize the delivery email via **Change email**, and click **Send test email** to receive a formatted HTML verification email in your inbox.
-5. **CI/CD Push & Read API (`/integrations` → `/settings/api-keys`):** Create a scoped `ew_live_` key, copy it once from the modal, push an item with `curl`, and observe 14-day usage bars and API-managed item badges in the UI.
 
 ---
 
