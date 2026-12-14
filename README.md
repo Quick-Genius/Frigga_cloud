@@ -95,7 +95,7 @@ sequenceDiagram
 │   │   ├── pages/                # Landing, Dashboard, ItemList, ItemForm, ItemDetail, Integrations, Settings, SettingsApiKeys, auth pages
 │   │   ├── services/             # Axios instance with VITE_BACKEND_URL / dev proxy resolution
 │   │   └── utils/                # assetTypes, clerkErrors, dateFormat, theme
-│   └── test/                     # Vitest + React Testing Library specs (14 files, 48 tests)
+│   └── test/                     # Vitest + React Testing Library specs (14 files, 49 tests)
 ├── server/                       # Node.js 22 + Express 5 backend workspace
 │   ├── scripts/                  # dedupe-external-ids.js migration utility
 │   └── src/
@@ -107,7 +107,7 @@ sequenceDiagram
 │       ├── services/             # auth, item, ingest, publicApi, apiKeyUsage, dashboard, statusEngine, sslChecker, job, notifier, emailProvider, webhookProvider
 │       ├── utils/                # AppError, isoDate, urlValidation
 │       └── validations/          # Zod schemas for auth, items, queries
-│   └── test/                     # Unit + Supertest/mongodb-memory-server API suites (14 files, 99 tests)
+│   └── test/                     # Unit + Supertest/mongodb-memory-server API suites (14 files, 100 tests)
 ├── seed.js                       # Seeds demo member/admin accounts and sample assets across all 5 statuses
 ├── docker-compose.yml            # Express API + MongoDB 7 compose setup
 ├── CODE0_LOG.md                  # Honest activity log for Code0 + QA contributions
@@ -197,7 +197,7 @@ docker-compose up --build
 ### 4. Tests, Linting, Formatting & Build
 
 ```bash
-# Run all server (14 files, 99 tests) and client (14 files, 48 tests) suites -> 28 files, 147 tests
+# Run all server (14 files, 100 tests) and client (14 files, 49 tests) suites -> 28 files, 149 tests
 npm test
 
 # Server coverage report
@@ -253,6 +253,7 @@ npm run build
 | `POST`   | `/v1/ingest/items`       | key: `ingest` | Upsert 1 object or array of 1–50 items (`200`, `207` partial, `422` all failed)                                          |
 | `GET`    | `/v1/items`              | key: `read`   | Filterable list (`status`, `type`, `criticality`, `externalId`, `search`, `expiringWithinDays`, `page`, `limit`, `sort`) |
 | `GET`    | `/v1/summary`            | key: `read`   | Status counts, `ok` health flag, and next expiry                                                                         |
+| `GET`    | `/v1/verify`             | any valid key | Verify that an `ew_live_` key is active, check granted scopes, and count items in scope                                  |
 
 #### cURL Example
 
