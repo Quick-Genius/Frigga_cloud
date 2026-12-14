@@ -55,16 +55,16 @@
 
 ```mermaid
 flowchart LR
-  User["React 19 Client (Vite / Vercel)"] -->|"OAuth / Email Verification"| Clerk["Clerk Auth"]
-  User -->|"Bearer JWT API Requests"| API["Express 5 API Server (Render / Local)"]
-  CI["CI/CD Pipelines & Scripts"] -->|"ew_live_ Bearer or X-API-Key"| API
-  Cron["Cron Scheduler / Admin"] -->|"X-JOB-SECRET or Admin JWT"| API
+  User["React 19 Client - Vite & Vercel"] -->|OAuth and Email Auth| Clerk["Clerk Identity"]
+  User -->|Bearer JWT API Calls| API["Express 5 API Server"]
+  CI["CI Pipelines & Scripts"] -->|API Key Bearer or X-API-Key| API
+  Cron["Scheduled Cron or Admin"] -->|Job Secret or Admin JWT| API
 
-  API --> MW["CORS, Helmet, RateLimit, Auth & Zod Middleware"]
-  MW --> Services["Domain Services (Item, Ingest, PublicAPI, Dashboard, Job, StatusEngine)"]
-  Services --> Mongo[("MongoDB: Users, Items, ItemEvents, JobRuns, ApiKeys, ApiKeyUsages")]
-  Services -->|"DNS-first SSRF Guard + TLS SNI"| TargetTLS["External HTTPS / TLS Host (:443 / :8443)"]
-  Services -->|"HTML Digest & Test Emails"| GmailSMTP["Gmail SMTP (Nodemailer)"]
+  API --> MW["CORS, Helmet, RateLimit, Auth & Zod"]
+  MW --> Services["Item, Ingest, PublicAPI, Dashboard & Job Services"]
+  Services --> Mongo[("MongoDB - Users, Items, Events, Jobs, ApiKeys")]
+  Services -->|DNS SSRF Guard and TLS SNI| TargetTLS["External TLS Host - Ports 443 or 8443"]
+  Services -->|HTML Digest and Test Emails| GmailSMTP["Gmail SMTP via Nodemailer"]
 ```
 
 ### Authentication & Verification Flow
@@ -76,12 +76,12 @@ sequenceDiagram
   participant API as Express API
   participant DB as MongoDB
 
-  Browser->>Clerk: Sign in (Email/Password or Google OAuth)
+  Browser->>Clerk: Sign in with Email or Google OAuth
   Clerk-->>Browser: Clerk Session JWT
-  Browser->>API: POST /auth/clerk (Clerk token)
-  API->>Clerk: Verify token & fetch primary email
-  API->>DB: Find or provision User (clerkId / email)
-  API-->>Browser: ExpiryWatch App JWT + User profile
+  Browser->>API: POST /auth/clerk with Clerk token
+  API->>Clerk: Verify token and fetch primary email
+  API->>DB: Find or provision User by clerkId or email
+  API-->>Browser: ExpiryWatch App JWT and User profile
 ```
 
 ### Project Layout
