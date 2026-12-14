@@ -827,7 +827,7 @@ code {
 .two-col {
   display: grid;
   grid-template-columns: 1.15fr 1fr;
-  gap: 16px;
+  gap: 20px;
   align-items: start;
 }
 .two-col-even {
@@ -3209,6 +3209,7 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 28px;
+  margin-bottom: 20px;
   padding: 30px;
   border-color: color-mix(in srgb, var(--tone) 26%, var(--line));
   background: radial-gradient(70% 140% at 100% 0%, var(--tone-bg), transparent 65%), var(--surface);
@@ -3251,8 +3252,7 @@ code {
 }
 
 .runway-card {
-  margin-top: 16px;
-  margin-bottom: 16px;
+  margin: 0 0 20px;
 }
 .runway {
   padding: 8px 8px 0;
